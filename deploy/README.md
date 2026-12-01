@@ -1,80 +1,45 @@
-# Linux deployment
+# Deployment examples
 
-This deployment setup runs the `main` branch from:
+These files are examples for the current backend, not a turnkey production installer. See the [project README](../README.md) for build requirements and [current implementation status](../docs/current-state.md).
 
-```text
-/home/lukeraykovitz/prod/Anime-Database-Project
+## Local reverse proxy
+
+The maintained configuration is [nginx/nginx.conf](nginx/nginx.conf). It serves `temp-portal/` on port 8088, forwards `/auth/` to HTTP port 8081, and forwards `/ws/` to WebSocket port 8080. Paths resolve against the repository root supplied as the Nginx prefix. This example uses plain HTTP and keeps generated proxy files under the ignored `logs/` directory.
+
+With Nginx installed, run from the repository root:
+
+```powershell
+New-Item -ItemType Directory -Path logs -Force
+$proxyPrefix = (Get-Location).Path.Replace('\', '/') + '/'
+nginx -p $proxyPrefix -c deploy/nginx/nginx.conf -t
+nginx -p $proxyPrefix -c deploy/nginx/nginx.conf
 ```
 
-It uses:
+If using the existing local distribution, replace `nginx` with `.\nginx-1.31.3\nginx.exe`. Its bundled configuration is preserved; use the maintained example for new setup. Start the backend separately from the repository root. Avoid launching a second proxy while one already owns port 8088.
 
-- `anime-database.service` to run the backend.
-- `anime-database-update.service` to pull, build, test, and restart.
-- `anime-database-update.timer` to check for updates every 5 minutes.
+## Linux service templates
 
-## Install on Ubuntu
+The [backend service](systemd/anime-database.service), [update service](systemd/anime-database-update.service), and [timer](systemd/anime-database-update.timer) contain host-specific usernames and `/home/lukeraykovitz/prod/Anime-Database-Project` paths. Adjust them before installing under `/etc/systemd/system/`.
 
-Install build tools:
+The backend service runs `build-release/anime_database_project --server` from the repository root so `src/io` resolves correctly. The program does not support a `--port` option; listener constants currently live in `src/net/transport/net_service.hpp`.
 
-```bash
-sudo apt update
-sudo apt install -y git cmake ninja-build build-essential
-```
+Before enabling the update timer, review [scripts/deploy-main.sh](../scripts/deploy-main.sh):
 
-Create the production clone:
+- It resets the deployment checkout to `origin/main`, discarding tracked local changes. Keep development work elsewhere and review how runtime data is stored before using it.
+- It builds Release with Ninja. Its CMake invocation does not supply a vcpkg toolchain; required Argon2 and CURL packages must already be discoverable or the invocation must be adapted.
+- Existing assertion-based tests need a Debug build for meaningful validation; passing Release tests alone is insufficient.
 
-```bash
-mkdir -p ~/prod
-git clone --branch main git@github.com:FreezeFyre/Anime-Database-Project.git ~/prod/Anime-Database-Project
-```
+These templates have not been deployed or exercised as part of the repository cleanup.
 
-Install the deploy script and systemd units:
+## Service administration
+
+After adapting and installing the units, reload systemd and manage them explicitly:
 
 ```bash
-sudo install -m 755 ~/prod/Anime-Database-Project/scripts/deploy-main.sh /usr/local/bin/anime-database-deploy-main
-sudo install -m 644 ~/prod/Anime-Database-Project/deploy/systemd/anime-database.service /etc/systemd/system/anime-database.service
-sudo install -m 644 ~/prod/Anime-Database-Project/deploy/systemd/anime-database-update.service /etc/systemd/system/anime-database-update.service
-sudo install -m 644 ~/prod/Anime-Database-Project/deploy/systemd/anime-database-update.timer /etc/systemd/system/anime-database-update.timer
 sudo systemctl daemon-reload
-```
-
-Run the first deployment:
-
-```bash
-sudo systemctl start anime-database-update.service
-```
-
-Start the app and auto-update timer:
-
-```bash
-sudo systemctl enable --now anime-database.service
-sudo systemctl enable --now anime-database-update.timer
-```
-
-## Useful commands
-
-Check status:
-
-```bash
+sudo systemctl start anime-database.service
 systemctl status anime-database.service
-systemctl status anime-database-update.timer
-```
-
-View logs:
-
-```bash
 journalctl -u anime-database.service -f
-journalctl -u anime-database-update.service -f
 ```
 
-Stop production:
-
-```bash
-sudo systemctl stop anime-database.service
-```
-
-Disable auto-updates:
-
-```bash
-sudo systemctl disable --now anime-database-update.timer
-```
+The update timer checks every five minutes. Enable it only after a manual build, test, and restart succeeds. Stop the backend with `sudo systemctl stop anime-database.service`; disable automatic updates with `sudo systemctl disable --now anime-database-update.timer`.

@@ -19,8 +19,6 @@
 #include <chrono>
 #include <curl/curl.h>
 
-
-
 #include "net/protocol/messenger.hpp"
 #include "net/https/httpCodec.hpp"
 #include "net/routing/router.hpp"

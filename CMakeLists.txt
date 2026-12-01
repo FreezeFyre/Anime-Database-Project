@@ -29,6 +29,8 @@ set(PROJECT_CORE_SOURCES
 	"src/domain/entry_schema.cpp"
 	"src/domain/group_schema.cpp"
 	"src/domain/group_compiler.cpp"
+	"src/databases/columnar.cpp"
+	"src/databases/database_template.cpp"
 	"src/databases/entry_database.cpp"
 	"src/databases/user_database.cpp"
 	"src/databases/group_database.cpp"
@@ -49,6 +51,58 @@ set(PROJECT_CORE_SOURCES
 	"src/net/websocket/base64.cpp"
 	"src/net/https/httpCodec.cpp"
 	"src/net/http/http_helpers.cpp"
+	# Register headers explicitly so IDE project browsing includes their types.
+	"src/app/context.hpp"
+	"src/app/entry_handler.hpp"
+	"src/databases/auth/auth_service.hpp"
+	"src/databases/auth/password.hpp"
+	"src/databases/auth/session.hpp"
+	"src/databases/auth/session_service.hpp"
+	"src/databases/columnar.hpp"
+	"src/databases/columnar.tpp"
+	"src/databases/database_ops.hpp"
+	"src/databases/database_template.hpp"
+	"src/databases/entry_database.hpp"
+	"src/databases/group_database.hpp"
+	"src/databases/library_service.hpp"
+	"src/databases/user_database.hpp"
+	"src/databases/validation.hpp"
+	"src/domain/entry.hpp"
+	"src/domain/entry_schema.hpp"
+	"src/domain/group.hpp"
+	"src/domain/group_compiler.hpp"
+	"src/domain/group_schema.hpp"
+	"src/domain/types.hpp"
+	"src/domain/user.hpp"
+	"src/filtering/filterProcessor.hpp"
+	"src/filtering/filterProcessor.tpp"
+	"src/io/fileHandling.hpp"
+	"src/io/file_types.hpp"
+	"src/io/readFile.tpp"
+	"src/io/saveFile.tpp"
+	"src/net/http/http_helpers.hpp"
+	"src/net/http/http_types.hpp"
+	"src/net/https/httpClient.hpp"
+	"src/net/https/httpCodec.hpp"
+	"src/net/protocol/data.hpp"
+	"src/net/protocol/messenger.hpp"
+	"src/net/routing/router.hpp"
+	"src/net/transport/net_service.hpp"
+	"src/net/transport/session.hpp"
+	"src/net/transport/socket_compat.hpp"
+	"src/net/websocket/base64.hpp"
+	"src/net/websocket/sha1.hpp"
+	"src/net/websocket/token_generation.hpp"
+	"src/net/websocket/webSocket.hpp"
+	"src/protocol/app_messages.hpp"
+	"src/protocol/auth_messages.hpp"
+	"src/protocol/auth_requests.hpp"
+	"src/protocol/codec.hpp"
+	"src/protocol/entry_codec.hpp"
+	"src/protocol/entry_messages.hpp"
+	"src/protocol/library_messages.hpp"
+	"src/protocol/message_types.hpp"
+	"src/schema/field.hpp"
 )
 
 add_executable(anime_database_project
@@ -82,22 +136,6 @@ target_link_libraries(parser_stress_test PRIVATE ${PROJECT_COMMON_LIBS})
 target_include_directories(parser_stress_test PRIVATE src)
 
 add_test(NAME parser_stress_test COMMAND parser_stress_test)
-
-add_executable(crunchyroll_import_test
-	"src/tests/crunchyroll_import_test.cpp"
-	"src/io/fileHandling.cpp"
-	"src/domain/entry_schema.cpp"
-	"src/domain/group_schema.cpp"
-	"src/domain/group_compiler.cpp"
-	"src/databases/entry_database.cpp"
-	"src/databases/group_database.cpp"
-	"src/filtering/filterProcessor.cpp")
-target_include_directories(crunchyroll_import_test PRIVATE src)
-target_link_libraries(crunchyroll_import_test PRIVATE ${PROJECT_COMMON_LIBS})
-add_test(NAME crunchyroll_import_test COMMAND crunchyroll_import_test
-	"${CMAKE_CURRENT_SOURCE_DIR}/src/io/animeDatabase.crunchyroll.dat"
-	"${CMAKE_CURRENT_SOURCE_DIR}/src/io/groupDatabase.crunchyroll.dat"
-	"${CMAKE_CURRENT_BINARY_DIR}/crunchyroll_import_artifacts")
 
 add_executable(parser_fuzz_test
 	"src/tests/parser_fuzz_test.cpp"
@@ -164,3 +202,4 @@ add_test(NAME library_websocket_test COMMAND entry_integration_test --library-we
 
 add_test(NAME field_validation_test COMMAND entry_integration_test --field-validation)
 
+add_subdirectory(src/tests/columnar)

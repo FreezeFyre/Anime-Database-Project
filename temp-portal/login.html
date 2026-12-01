@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Anime Database Portal</title>
+	<link rel="stylesheet" href="https://googleapis.com">
+	<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+	<main class="shell">
+		<nav class="header">
+			<div class=globalnav>
+				<ul class="globalnav-list">
+					<li class="globalnav-item">
+						<a class="globalnav-link" href="index.html">
+							<span class="globalnav-link-text">Home</span>
+						</a>
+					</li>
+					<li class="globalnav-item">
+						<a class="globalnav-link" href="">
+							<span class="globalnav-link-text">Movies</span>
+						</a>
+					</li>
+					<li class="globalnav-item">
+						<a class="globalnav-link" href="">
+							<span class="globalnav-link-text">Series</span>
+						</a>
+					</li>
+					<li class="globalnav-item">
+						<a class="globalnav-link" href="">
+							<span class="globalnav-link-text">News</span>
+						</a>
+					</li>
+					<li class="globalnav-item">
+						<a class="globalnav-link" href="">
+							<span class="globalnav-link-text">About</span>
+						</a>
+					</li>
+				</ul>
+			</div>
+		</nav>
+		<section class="login">
+			<div class="login-card">
+				<div class="login-text">
+
+				</div>
+				<form class="login-form" novalidate>
+					<div class="account-name">
+						<input id="account-name-text-field" name="loginKey" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" aria-required="true" required="required" spellcheck="false">
+						<span id="account-name-login-label">Email or Phone Number</span>
+					</div>
+					<div class="password" aria-hidden="true">
+						<div class="password-field">
+							<input id="password-text-field" name="password" type="password" autocomplete="current-password" aria-required="true" required="required">
+							<span id="password-login-label">Password</span>
+						</div>
+					</div>
+					<div class="login-form-footer">
+						<button id="create-account-link" class="forgot-password-link" type="button">
+							<span>Create Account</span>
+						</button>
+					</div>
+					<div class="alternate-providers">
+						<div class="divider">
+							<svg xmlns="http://www.w3.org/2000/svg" width="98" height="2" viewBox="0 0 98 2" fill="none">
+								<path d="M1 1H97" stroke="#C0C0C0" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round" />
+							</svg>
+							<span id="divider-label">Or Continue With</span>
+							<svg xmlns="http://www.w3.org/2000/svg" width="98" height="2" viewBox="0 0 98 2" fill="none">
+								<path d="M1 1H97" stroke="#C0C0C0" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round" />
+							</svg>
+						</div>
+					</div>
+				</form>
+				<form class="create-account-form" hidden novalidate>
+					<div class="form-field">
+						<input id="create-display-name-field" name="displayName" type="text" autocomplete="name" required>
+						<span>Display Name</span>
+					</div>
+					<div class="form-field">
+						<input id="create-login-key-field" name="loginKey" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+						<span>Username</span>
+					</div>
+					<div class="form-field">
+						<input id="create-email-field" name="email" type="email" autocomplete="email" required>
+						<span>Email</span>
+					</div>
+					<div class="form-field">
+						<input id="create-password-field" name="password" type="password" autocomplete="new-password" required>
+						<span>Password</span>
+					</div>
+					<div class="login-form-footer">
+						<button id="submit-create-account" class="primary-auth-button" type="submit">Create Account</button>
+						<button id="back-to-login-link" class="forgot-password-link" type="button">
+							<span>Back to Sign In</span>
+						</button>
+					</div>
+				</form>
+				<div id="auth-response-log" class="auth-response-log" role="status" aria-live="polite"></div>
+			</div>
+		</section>
+		<section class="footer">
+		</section>
+	</main>
+		<script src="./portal.js"></script>
+</body>
+</html>

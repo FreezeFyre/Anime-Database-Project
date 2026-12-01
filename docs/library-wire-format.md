@@ -1,6 +1,8 @@
 # Library WebSocket payloads
 
-Use the existing application header with the library domain and a `LIBRARY_ACTION` byte.
+This describes [LibraryWSC](../src/protocol/library_codec.cpp), not completed Alpha acceptance.
+Use the [application header](request-response-map.md#websocket-application-messages) with
+`DOMAIN_TYPE::LIBRARY = 4` and a `LIBRARY_ACTION` byte.
 The response echoes the request ID and action. Integers are big-endian. Strings have a U32 byte
 length followed by their bytes; lists have a U32 element count. IDs are U32.
 

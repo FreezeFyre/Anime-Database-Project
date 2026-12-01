@@ -1,5 +1,10 @@
 # Architecture refactor guide
 
+Historical notes for the namespace/file refactor, followed by proposed steps 4-7. Statements about
+what was preserved or tested describe that refactor, not current working-tree verification. Routing,
+authentication, and service work have since evolved; use [current state](current-state.md) and the
+[request map](request-response-map.md) for the current boundaries.
+
 ## What changed in steps 1–3
 
 The root namespace is `anime`. Domain records and metadata live under `domain`; repositories and file formats under `storage`; request/response values and codecs under `protocol`; authentication behavior under `auth`; routing and shared application ownership under `app`; and transport under `net`.

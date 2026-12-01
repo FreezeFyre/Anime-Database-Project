@@ -1,338 +1,154 @@
 # Request and response logic map
 
-This maps the current working tree, including the local `temp-portal` client and the checked-in Nginx configuration. Arrows describe code paths, not a claim that the servers are running. Names such as `Auth`, `Router`, and `entryDB` are components inside **one C++ backend process**, not separate deployed microservices.
+This describes inspected source paths, not a running deployment or a claim of Alpha completion.
+For limitations see [current state](current-state.md); the [target architecture](target-library-architecture.md)
+is a proposal with requirements beyond the current implementation.
 
-For the proposed design with LibraryService coordinating entries/groups and shared authenticated sessions, see the [target architecture map](target-library-architecture.md).
-
-## 1. Where the client connects
-
-```mermaid
-flowchart TD
-    Browser["Browser / client"]
-    Nginx["Nginx :8088"]
-    Static["temp-portal files<br/>HTML, CSS, portal.js"]
-    HTTP["C++ HTTP listener :8081<br/>NetService::httpHandler"]
-    WS["C++ WebSocket listener :8080<br/>NetService::websocketHandler"]
-    HC["HTTP bytes ↔ HttpRequest / HttpResponse<br/>HttpCodec"]
-    AC["HTTP paths and binary bodies ↔ app messages<br/>HttpAppCodec + AuthHttpCodec"]
-    WC["WebSocket frames ↔ binary app messages<br/>frame helpers + WebSocketCodec + EntryWebSocketCodec"]
-    R["Router::route<br/>dispatch by payload variant"]
-    AR["AuthRouter → Auth / PasswordService"]
-    ER["EntryRouter → entryDB / filterProcessor"]
-    U[("Context.users<br/>in-memory users and identities")]
-    E[("Context.entries<br/>in-memory entries and indexes")]
-    UD[("userDatabase.1.dat")]
-
-    Browser <-->|"GET /, assets"| Nginx
-    Nginx <-->|"static file / index.html fallback"| Static
-    Browser <-->|"portal.js currently uses direct HTTP<br/>127.0.0.1:8081/auth/..."| HTTP
-    Nginx <-->|"configured /auth/ proxy<br/>path preserved"| HTTP
-    Browser <-->|"entry-capable client: ws://host:8088/ws/"| Nginx
-    Nginx <-->|"/ws/ → upstream /<br/>Upgrade headers forwarded"| WS
-    HTTP <--> HC
-    HC <--> AC
-    AC <--> R
-    WS <--> WC
-    WC <--> R
-    R <--> AR
-    R <--> ER
-    AR <--> U
-    ER <--> E
-    U -->|"createAccount → save"| UD
-```
-
-Bidirectional arrows represent requests going inward and responses returning outward. The detailed maps below name each transformation.
-
-- The local portal's active forms use HTTP authentication. Its binary-envelope helpers are present, but `portal.js` does **not** open a WebSocket or implement an entry browsing flow.
-- `/auth/` and `/ws/` are available proxy routes in Nginx; the current portal's hardcoded `HTTP_AUTH_BASE_URL` bypasses `/auth/`. On another computer, that URL points to that computer's loopback address.
-- Nginx listens on plain HTTP `8088`; the backend uses plain TCP on `8080` and `8081`. The `SERVER_PORT = 443` constant is unused. The folder name `net/https` does not mean TLS is active.
-- Both backend listeners bind using IPv4 `AI_PASSIVE`, rather than explicitly binding only to loopback.
-
-Sources: [Nginx config](../nginx-1.31.3/conf/nginx.conf), [local portal](../temp-portal/portal.js), [network service](../src/net/transport/net_service.cpp), [ports](../src/net/transport/net_service.hpp).
-
-## 2. WebSocket request and response, end to end
-
-```mermaid
-sequenceDiagram
-    participant C as Entry-capable client
-    participant N as Nginx :8088
-    participant T as NetService :8080
-    participant F as WebSocket frame helpers
-    participant W as WebSocketCodec
-    participant E as EntryWebSocketCodec
-    participant R as Router / EntryRouter
-    participant D as Context.entries
-
-    C->>N: HTTP Upgrade /ws/
-    N->>T: Upgrade / with forwarded headers
-    T->>F: webSocketHandshake(socket)
-    F->>F: Sec-WebSocket-Key + GUID → SHA-1 → Base64
-    F-->>N: HTTP 101 + Sec-WebSocket-Accept
-    N-->>C: Upgrade response
-    Note over T,D: One Session per connection, initially signed out / VIEWER
-
-    loop Each binary application frame
-        C->>N: Masked binary frame: envelope + action payload
-        N->>T: WebSocket traffic
-        T->>F: readWebSocketFrame(socket)
-        F->>F: Read length and mask; XOR unmask payload
-        F-->>T: WebSocketFrame with unmasked ByteVector
-        T->>W: decode(frame.payload)
-        W->>W: Read version, type, domain, action, id, payload size
-        W->>E: decode(action, action payload)
-        E->>E: Bytes → typed EntryRequest variant
-        E-->>W: Get / Update / Create / Delete / Search / Filter request
-        W-->>T: AppRequest containing EntryRequest
-        T->>R: route(request, shared Context, connection Session)
-        R->>R: Dispatch variant; acquire entriesMutex
-        R->>D: Repository operation; mutations receive session.role
-        D-->>R: Entries / IDs / mutation completion, or exception
-        R->>R: Release lock; caught exception → EntryErrorResponse
-        R-->>T: AppResponse with same request id and EntryResponse
-        T->>W: encode(original request, response)
-        W->>E: encode(EntryResponse)
-        E-->>W: Schema + records, ID vector, or message bytes
-        W->>W: Add version, RESP, original domain/action, id, payload size
-        W-->>T: Response ByteVector
-        T->>F: sendWebSocketFrame(BINARY, response bytes)
-        F-->>N: FIN binary frame, unmasked
-        N-->>C: Response frame
-        Note over C: Client must decode envelope, then action-specific response payload
-    end
-```
-
-Control frames bypass the app router: `PING → PONG` echoes the payload, and `CLOSE → CLOSE` ends the connection. Other opcodes are skipped. Fragmented, extension-marked, and unmasked client frames are unsupported. A response with `closeConnection` set causes a close frame after its binary response; current entry handlers return `false`.
-
-Decode/encode exceptions are outside the entry handler's catch blocks. They do **not** automatically become an error response; there is no outer worker exception handler. Only exceptions caught inside an entry operation follow the `EntryErrorResponse` return path.
-
-Sources: [frame helpers](../src/net/websocket/webSocket.cpp), [envelope codec](../src/net/protocol/messenger.cpp), [entry codec](../src/protocol/entry_codec.cpp), [app router](../src/net/routing/router.cpp), [entry router](../src/app/entry_handler.cpp).
-
-## 3. What each entry request becomes
+## Transport and dispatch
 
 ```mermaid
 flowchart TD
-    P["Action payload bytes"] --> Decode["EntryWebSocketCodec::decode"]
-    Decode --> G["GET<br/>u32 ID vector → EntryGetRequest"]
-    Decode --> S["SEARCH<br/>length-prefixed string → EntrySearchRequest"]
-    Decode --> F["FILTER<br/>field names, flags, criteria → FilterRequest"]
-    Decode --> C["CREATE<br/>schema → validated metadata field mapping<br/>record bytes → Entry objects"]
-    Decode --> U["UPDATE<br/>id, operation, field index, data type, value<br/>→ EntryUpdate objects"]
-    Decode --> X["DELETE<br/>u32 ID vector → EntryDeleteRequest"]
-
-    G --> Read["EntryRouter: shared entriesMutex lock"]
-    S --> Read
-    F --> Read
-    Read --> Get["GET: idMap lookup → copied entries<br/>special IDs vector [0] means all entries"]
-    Read --> Search["SEARCH: lowercase term and titles<br/>substring match title / alt_title → IDs"]
-    Read --> Filter["FILTER: map field names to metadata<br/>skip empty filters; evaluate criteria over records<br/>all active fields must pass → IDs"]
-
-    C --> Write["EntryRouter: exclusive entriesMutex lock<br/>entryDB rejects VIEWER mutations"]
-    U --> Write
-    X --> Write
-    Write --> Create["CREATE: assign ID, adjust ranks<br/>validate fields; append record and idMap"]
-    Write --> Update["UPDATE: find record; check field and operation<br/>set / clear / add value / remove value<br/>ID and rank updates rejected"]
-    Write --> Delete["DELETE: at most one ID accepted<br/>remove record; adjust ranks; rebuild idMap"]
-
-    Get --> GR["EntryGetResponse<br/>section + schema + copied entries"]
-    Search --> IR["EntryIdsResponse"]
-    Filter --> IR
-    Create --> OK["EntrySuccessResponse: SUCCESS"]
-    Update --> OK
-    Delete --> OK
-    Read -.->|"caught exception"| ERR["EntryErrorResponse: exception message"]
-    Write -.->|"caught exception"| ERR
-    GR --> Encode["EntryWebSocketCodec::encode → binary payload"]
-    IR --> Encode
-    OK --> Encode
-    ERR --> Encode
+    Client["Browser / binary client"]
+    HTTP["HTTP :8081 /auth/...<br/>HttpCodec + HttpAppCodec + AuthHttpCodec"]
+    WS["WebSocket :8080<br/>handshake + binary frame reader + WebSocketCodec"]
+    Router["Router::route<br/>typed payload dispatch"]
+    Auth["AuthRouter / Auth<br/>password verification + session issue/revoke"]
+    Entry["EntryRouter / LibraryRouter<br/>resolve token, read current user and role"]
+    Library["LibraryService<br/>entry/group operations and locks"]
+    Context["Shared Context<br/>entries, groups, users, sessions, mutexes"]
+    Client <--> HTTP
+    Client <--> WS
+    HTTP <--> Router
+    WS <--> Router
+    Router <--> Auth
+    Router <--> Entry
+    Auth <--> Context
+    Entry <--> Context
+    Entry <--> Library
+    Library <--> Context
 ```
 
-The read/write nodes group the corresponding handlers; each handler calls only its own operation. Filtering uses a local `filterProcessor` and scans the records; the `Context.filterService` member is not the routed query processor. `validateFilter` is called, but its boolean return is currently ignored by `query`; it is not a guaranteed rejection boundary.
+These are components in one C++ process. The listeners bind using IPv4 `AI_PASSIVE`; they are not
+explicitly restricted to loopback. Both use plain TCP, with no TLS configured in the backend.
+`SERVER_PORT = 443` is not the active listener setting.
 
-Search and filter return **IDs**, so a client needs a subsequent GET to retrieve full records. Entry mutations update memory; these handlers do not call `saveEntries`, rebuild lookup-table indexes, resolve group memberships, or recompile groups. Multi-record mutations have no rollback transaction.
+HTTP accepts the authentication domain; WebSocket decoding accepts ENTRY and LIBRARY. Other enum
+names do not establish implemented APIs. HTTP library/entry access is not a general REST interface.
 
-Sources: [entry handlers](../src/app/entry_handler.cpp), [repository operations](../src/databases/entry_database.cpp), [filter query](../src/filtering/filterProcessor.tpp), [filter criteria](../src/filtering/filterProcessor.cpp), [schema mapping](../src/domain/entry_schema.cpp).
+Sources: [network service](../src/net/transport/net_service.cpp), [ports](../src/net/transport/net_service.hpp),
+[app router](../src/net/routing/router.cpp), [envelope codec](../src/net/protocol/messenger.cpp),
+[HTTP codec](../src/net/https/httpCodec.cpp).
 
-## 4. HTTP authentication request and response
+## Authentication and shared sessions
 
-```mermaid
-sequenceDiagram
-    participant C as portal.js / HTTP client
-    participant N as Nginx (optional proxy)
-    participant T as NetService :8081
-    participant H as HttpCodec
-    participant A as HttpAppCodec / AuthHttpCodec
-    participant R as Router / AuthRouter
-    participant S as Auth
-    participant P as PasswordService
-    participant U as Context.users
-    participant D as userDatabase.1.dat
+1. A client sends length-prefixed binary strings to `/auth/login/password`.
+2. `Auth` copies the matching user/identity under `usersMutex`, rejects disabled records, and verifies
+   the secret using Argon2id. Successful login creates a token in `Context.sessions`.
+3. HTTP returns `200` with an empty body and `Set-Cookie: session=<token>; Path=/; HttpOnly; SameSite=Lax`.
+4. A WebSocket handshake extracts that cookie. Its connection retains the token, not a fixed role.
+5. Each entry/library request resolves the token and reloads the current user under `usersMutex`.
+   Expired, missing, or disabled users fail authentication. Mutation routes require a signed-in EDITOR
+   or higher. Untokened reads retain the default session permissions.
+6. Logout revokes the token and returns `204` with a cookie deletion header.
 
-    Note over C,T: Current portal calls :8081 directly; /auth/ proxy is configured on :8088
-    C->>T: POST /auth/login/password or /auth/create/password, binary body
-    T->>T: One recv call, buffer capacity 512 bytes
-    T->>H: decode(raw bytes)
-    H-->>T: HttpRequest: method, target, version, headers, body
-    T->>A: decode(HttpRequest)
-    A->>A: Path → domain=AUTH, action, provider=PASSWORD
-    A->>A: Length-prefixed body strings → AuthRequest variant
-    A-->>T: AppRequest, id=0
-    T->>R: route(request, Context, fresh Session)
-    R->>S: login / create / logout
+Sessions currently expire after seven days and live only in memory; restart loses them. `expireSessions`
+is a stub, although `resolve` checks expiration. This differs from the older connection-local-only design.
 
-    alt Password login
-        S->>U: Shared usersMutex: find identity by login key, copy identity and user
-        U-->>S: User + identity including stored password hash
-        S->>S: Reject disabled identity or user
-        S->>P: Argon2id verify supplied secret against stored hash
-        P-->>S: Match / no match
-        S->>S: On success, set this HTTP Session's userId, role, signedIn
-    else Account creation
-        S->>P: Random salt via BCrypt; Argon2id hash(secret)
-        P-->>S: Encoded password hash
-        S->>U: Exclusive usersMutex: createAccount(request, hash)
-        U->>U: Assign IDs; add user and identity; update login/email maps
-        U->>D: save(savePath) via fileProcessor
-        S->>S: Return success with VIEWER; creation does not sign in
-    else Logout
-        S->>S: Reset this HTTP Session to signed out / VIEWER
-    end
-
-    S-->>R: AuthResult: success, optional userId, role, error
-    R-->>T: AppResponse: id=0, AuthResponse
-    T->>A: encode(AppResponse)
-    A->>A: AuthResult → HTTP 200 with one role byte, or 401 with error text
-    A-->>T: HttpResponse with application/octet-stream body
-    T->>H: encode(HttpResponse)
-    H->>H: Status line + headers + Content-Length + body
-    H-->>T: Wire bytes
-    T-->>C: send(response bytes); proxy relays when used
-    C->>C: arrayBuffer → first role byte on success; TextDecoder on failure
-```
-
-This is the normal return path for parseable requests. HTTP framing is currently a single `recv`, rather than a complete Content-Length-driven read loop. Parser failures and some auth/storage exceptions do not have a common conversion into an HTTP error response.
-
-**Session boundary:** `httpHandler` creates a fresh local `Session` for its one exchange. No cookie, bearer token, or shared session lookup connects that result to a later request or to `websocketHandler`'s separate session. Consequently, a login response can report a role while a new WebSocket still has VIEWER permissions. The HTTP handler also lacks a normal-path socket close; its return should not be read as a complete connection-lifecycle implementation.
-
-**Direct portal route:** the hardcoded `:8081` auth call is cross-origin when the page is served from `:8088`. Although `HttpResponse` has default CORS headers, `AuthHttpCodec` replaces the header map with Content-Type. Successful browser access across those origins is not established by the code path above.
-
-Sources: [portal HTTP call](../temp-portal/portal.js), [HTTP transport](../src/net/transport/net_service.cpp), [HTTP codecs](../src/net/https/httpCodec.cpp), [auth routing and codecs](../src/databases/auth/auth_service.cpp), [password service](../src/databases/auth/password.cpp), [user repository](../src/databases/user_database.cpp).
-
-## 5. Exact wire transformations
-
-Application binary integers are big-endian. Strings are `u32 byteLength + string bytes`; unsigned vectors are `u32 elementCount + elements`. The portal encodes its strings with UTF-8.
-
-### WebSocket envelope
-
-This application envelope sits **inside** the WebSocket frame; WebSocket framing and masking are separate transformations.
-
-| Field, in order | Size | Request | Response |
-| --- | --- | --- | --- |
-| Encode version | u32 | `1001` | `1001` |
-| Communication type | u8 | normally `REQ = 1` | `RESP = 2` |
-| Domain | u8 | `ENTRY = 1` supported | Original request domain |
-| Action | u8 | GET / UPDATE / CREATE / DELETE / SEARCH / FILTER | Original request action |
-| Correlation ID | u32 | Client-chosen ID | Same ID via `AppResponse.id` |
-| Payload byte length | u32 | Action payload size | Encoded response payload size |
-| Payload | variable | Action-specific binary fields | Response-specific binary fields |
-
-The fixed application header is 15 bytes. The decoder checks the version and dispatches the domain/action; it does not validate that the supplied communication type is REQ.
-
-| Entry response variant | Binary payload |
-| --- | --- |
-| GET success | Schema field count; each field's name/type/filter mode; actual returned record count; records in `entryMetadata` order |
-| SEARCH / FILTER success | `u32 ID count + u32 IDs` |
-| Mutation success | Length-prefixed `SUCCESS` string |
-| Caught operation error | Length-prefixed error string |
-
-The GET handler populates `section`, but the current encoder does **not** serialize it. There is also no success/error discriminator in the entry response envelope or payload; the error and mutation-success variants both encode only a string. GET/search/filter errors therefore do not have the successful action's payload shape.
-
-### HTTP authentication bodies
-
-| Route | Request body | Normal response |
+| HTTP route | Request binary body | Normal success |
 | --- | --- | --- |
-| `/auth/login/password` | `str(loginKey) + str(secret)` | 200 + one role byte; failed login: 401 + raw error text |
-| `/auth/create/password` | `str(loginKey) + str(secret) + str(email) + str(displayName)` | 200 + one VIEWER role byte on success |
-| `/auth/logout` | No fields decoded | 200 + one VIEWER role byte |
-| `/auth/oauth/...` | Decode throws: not implemented | No completed OAuth path |
+| `/auth/login/password` | `str(loginKey) + str(secret)` | 200, cookie, empty body |
+| `/auth/create/password` | `str(loginKey) + str(secret) + str(email) + str(displayName)` | 201, U32 user ID |
+| `/auth/logout` | No decoded fields | 204, expired cookie |
 
-HTTP requests do **not** contain the WebSocket application envelope. `HttpAppCodec` supplies request ID `0`; the HTTP response does not serialize that ID, the optional user ID, or the full `AuthResult`. The current auth path chooses behavior from the URL; it does not enforce an HTTP method in `AuthHttpCodec`.
+Auth errors represented by `AuthResponse` become HTTP 401 with raw error text. Exceptions outside that
+result path are logged by the transport; no uniform HTTP error response is guaranteed. OAuth decode
+rejects the action and provider methods remain incomplete. Account creation hashes the password and
+calls the user repository, which saves its configured file; it does not automatically log in.
 
-Sources: [byte reader/writer](../src/net/protocol/data.hpp), [byte writer implementation](../src/net/protocol/data.cpp), [message enums](../src/protocol/message_types.hpp), [entry codec](../src/protocol/entry_codec.cpp), [auth codec](../src/databases/auth/auth_service.cpp).
+Sources: [auth service/codecs](../src/databases/auth/auth_service.cpp),
+[session store](../src/databases/auth/session.cpp), [request authorization](../src/app/entry_handler.cpp),
+[handshake](../src/net/websocket/webSocket.cpp), [user storage](../src/databases/user_database.cpp).
 
-## 6. Startup, shared state, and persistence
+## WebSocket application messages
 
-```mermaid
-flowchart TD
-    Main["main()<br/>resolve src/io relative to working directory"]
-    Context["Construct Context<br/>entries, groups, users, filterService, mutexes"]
-    Entries["loadEntries(animeDatabase.crunchyroll.dat)<br/>text file → typed records → entry fields<br/>build idMap and membership data"]
-    Lookup["loadLookupTables(animeLookupTables.1.dat)<br/>lookup strings → tables → lookup indexes"]
-    Groups["groups.load(groupDatabase.crunchyroll.dat)<br/>text file → typed Group records"]
-    Membership["entries.resolveMemberships(groups)<br/>validate external group references<br/>attach entry membership lists to groups"]
-    Compile["groups.compile(entries)<br/>metadata rules + member fields<br/>→ derived counts / aggregates"]
-    Users["users.load(userDatabase.1.dat)<br/>users + identities + lookup maps; remember savePath"]
-    Net["NetService::run → start<br/>initialize CURL; start two listener threads"]
-    HTTP["HTTP accept loop :8081"]
-    WS["WebSocket accept loop :8080"]
-    Worker["Each accepted socket → detached worker<br/>shared Context reference; own Session"]
+Each binary frame carries a 15-byte application header followed by its action payload:
 
-    Main --> Context --> Entries --> Lookup --> Groups --> Membership --> Compile --> Users --> Net
-    Net --> HTTP
-    Net --> WS
-    HTTP --> Worker
-    WS --> Worker
-```
-
-The `.dat` files use a custom **text** format, distinct from the network's binary format. `fileProcessor::readFile` reads file header, sections, schema, and records, and invokes repository callbacks (`section`, `schema`, `record`, `table`). Schema names/types are mapped to domain metadata before records become C++ objects. Saving reverses that direction through the repository's `getHeader`, `getSection`, `getSchema`, and record-source functions.
-
-| Data | Runtime owner | Disk write on current request path |
+| Field in order | Size | Value |
 | --- | --- | --- |
-| Entries and lookup data | `Context.entries` | None for entry create/update/delete; `saveEntries` exists separately |
-| Group memberships and derived aggregates | `Context.groups` | Loaded/resolved/compiled at startup; no public group request route |
-| Users and login identities | `Context.users` | Account creation calls `save(savePath)` |
-| Authentication status | Individual connection handler's `Session` | None; no persistent shared HTTP/WS authentication session |
+| Encode version | U32 | 1002 |
+| Communication type | U8 | REQ=1 / RESP=2 |
+| Domain | U8 | ENTRY=1 / LIBRARY=4 |
+| Action | U8 | Domain-specific action |
+| Correlation ID | U32 | Chosen by client, echoed in response |
+| Payload byte length | U32 | Exactly the following payload size |
 
-There is no external SQL server or per-request Crunchyroll call in these runtime paths. `run()` waits for listener threads. The current `stop()` flips `running` and cleans up CURL; it does not wake blocking socket operations or join detached client workers.
+Application integers are big-endian. Strings are `U32 byteLength + bytes`; lists are `U32 count + elements`.
+WebSocket framing/masking is separate from this application envelope. The decoder checks version and
+payload length, dispatches by domain/action, and does not enforce that the communication type is REQ.
+Malformed application messages are logged and end the connection rather than receiving a typed library
+error. PING/PONG and CLOSE are handled outside app routing. Fragmentation, extensions, oversized payload
+limits, leftover handshake bytes, and complete handshake validation still need work.
 
-Sources: [startup](../src/main.cpp), [shared ownership](../src/app/context.hpp), [file reader](../src/io/readFile.tpp), [file writer](../src/io/saveFile.tpp), [group compiler](../src/domain/group_compiler.cpp), [network lifetime](../src/net/transport/net_service.cpp).
+| Domain | Request behavior | Response |
+| --- | --- | --- |
+| ENTRY | Get, search, filter, create, update, delete through the legacy service overloads | Entry records/schema, IDs, or string success/error |
+| LIBRARY | Get/create/update/delete groups and child entries; transfer between groups | Typed result, including newly created IDs |
 
-## 7. Offline data import path
+[Library wire format](library-wire-format.md) describes the nine routed library actions. Group search
+and filtering have service declarations/stubs, not completed wire actions. Legacy entry GET treats `[0]`
+as all entries; search/filter return IDs and need a subsequent GET for records. Legacy deletion accepts
+one ID. Its success/error payloads lack the library protocol's explicit status byte, and GET does not
+serialize the handler's `section` field.
 
-```mermaid
-flowchart TD
-    CR["Crunchyroll browser session"]
-    History["export-crunchyroll-history.js<br/>history export JSON"]
-    Catalog["export-crunchyroll-catalog.js<br/>season catalog export JSON"]
-    Prep["prepare-crunchyroll-import.cjs<br/>deduplicate history; group candidate seasons<br/>audit / review files"]
-    Match["match-crunchyroll-catalog.cjs<br/>match history to catalog; reconcile language variants<br/>completion threshold and conflict checks<br/>proposed entries / groups + review outputs"]
-    Policy["crunchyroll-storylines.json<br/>storyline grouping decisions"]
-    Writer["write-crunchyroll-dat.cjs<br/>map fields and lookup values<br/>assign project IDs; write custom text format"]
-    Files[("animeDatabase.crunchyroll.dat<br/>groupDatabase.crunchyroll.dat")]
-    Startup["Next backend startup<br/>fileProcessor → repositories"]
+`Router` constructs `LibraryService` with references to context repositories and mutexes. Library
+mutations attempt membership/aggregate maintenance through the service; the legacy entry mutation
+path calls entry storage directly. Neither method presence nor locking establishes transactional rollback
+or complete ownership enforcement. Inspect [current state](current-state.md) before relying on Alpha guarantees.
 
-    CR --> History
-    CR --> Catalog
-    History --> Prep
-    History --> Match
-    Catalog --> Match
-    Match --> Writer
-    Policy --> Writer
-    Writer --> Files --> Startup
-```
+Sources: [message enums](../src/protocol/message_types.hpp), [entry codec](../src/protocol/entry_codec.cpp),
+[library codec](../src/protocol/library_codec.cpp), [handlers](../src/app/entry_handler.cpp),
+[library service](../src/databases/library_service.cpp).
 
-Preparation is a separate candidate/audit step; the matching script takes the raw history and catalog exports directly. These scripts run offline from the server's request path. See [import notes](../src/io/crunchyroll-import-notes.md) and [storyline grouping policy](storyline-groups.md).
+## Startup and persistence
 
-## 8. Paths that stop before reaching a service
+`main` resolves `src/io` against the working directory, then:
 
-| Apparent path | Current boundary |
-| --- | --- |
-| HTTP entry API | Request decoding rejects non-AUTH domains. Encoding an already-constructed EntryResponse over HTTP returns 405. |
-| WebSocket authentication | Envelope decoding only supports ENTRY; encoding AuthResponse throws. |
-| Groups, characters, users, standalone filters APIs | Enum names exist, but no transport decoding and routing path is wired for these domains. Entry FILTER is supported. |
-| SORT / APPLY entry actions | Enum values exist; entry decoding does not implement them. `getSortedIDS` is nonfunctional. |
-| OAuth provider exchange | HTTP decode rejects OAuth; OAuth methods are stubs. No completed external provider request/response chain. |
-| Outbound HTTP client | `httpClient.cpp` is unfinished and excluded from the executable source list. |
-| Portal WebSocket auth helpers | Leftover helpers are not the active form path; their auth envelope expectations do not match the active HTTP response format. Portal LOGOUT enum is also stale relative to the backend. |
+1. Constructs `Context`.
+2. Loads `animeDatabase.crunchyroll.dat` and `animeLookupTables.1.dat` into entry storage.
+3. Loads `groupDatabase.crunchyroll.dat`, resolves memberships, and compiles group aggregates.
+4. Loads `userDatabase.1.dat`.
+5. Constructs `NetService` and calls `run`, which starts HTTP/WebSocket listener threads and waits.
 
-This document describes the inspected implementation. It does not make the proposed persistence/service/lifetime changes discussed in [architecture-refactor.md](architecture-refactor.md).
+The only accepted argument is `--server`. There is no console-selection menu, and networking also starts
+without the flag. The `.dat` files contain custom text headers, sections, schema and records; they are
+not the network binary payload format. Schema names/types map to domain metadata during load.
+
+| State | Owner | Current persistence boundary |
+| --- | --- | --- |
+| Entries / lookup data | `Context.entries` | Separate save methods; no routed mutation save |
+| Groups / compiled values | `Context.groups` | No coordinated durable library commit on routed mutations |
+| Users / identities | `Context.users` | Account creation calls `save(savePath)` |
+| Login tokens | `Context.sessions` | Memory only |
+
+Successful library mutation responses currently report memory changes, not durable saves. Graceful
+restart persistence and save-failure reporting still require a defined library save path. `stop` flips
+`running` and cleans up CURL; it does not wake blocked accept/read calls or join detached client workers.
+
+Sources: [startup](../src/main.cpp), [context](../src/app/context.hpp), [text reader](../src/io/readFile.tpp),
+[text writer](../src/io/saveFile.tpp), [group compiler](../src/domain/group_compiler.cpp).
+
+## Client, proxy, and offline import
+
+`temp-portal` currently uses direct HTTP authentication at `http://127.0.0.1:8081/auth`; its active forms
+do not implement the library WebSocket workflow. Its role-byte expectations and older enums do not
+match the current cookie/login response contract. When served from port 8088 the direct URL is a
+different origin; a working credentialed browser login flow is not established by having proxy routes.
+On another host, that loopback URL refers to the browser's own machine.
+
+Nginx configuration can proxy `/auth/` to HTTP and `/ws/` to WebSocket while serving portal assets;
+see [deployment notes](../deploy/README.md). Deployment templates need target-host configuration.
+
+Offline import is separate from live requests: browser history/catalog exports feed the preparation,
+matching, and `.dat` writer scripts, with storyline policy supplying grouping decisions. Generated files
+are loaded on a later backend startup. See [import notes](../src/io/crunchyroll-import-notes.md) and
+[storyline policy](storyline-groups.md). The live paths do not query an external SQL server or Crunchyroll.

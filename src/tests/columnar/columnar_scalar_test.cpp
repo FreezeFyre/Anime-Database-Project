@@ -1,0 +1,289 @@
+#include "columnar_test.hpp"
+#include "databases/columnar.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+namespace anime::tests::columnar {
+	namespace {
+		template <typename Column> using Value = typename decltype(Column{}.data)::value_type;
+
+		void require(bool condition, const std::string& message) {
+			if (!condition)
+				throw std::runtime_error(message);
+		}
+		void step(std::string_view message) {
+			std::cerr << "  step: " << message << std::endl;
+		}
+		template <typename T> void printValue(std::ostream& out, const T& value) {
+			if constexpr (std::is_arithmetic_v<T>)
+				out << +value;
+			else {
+				out << '{';
+				for (size_t i = 0; i < value.size(); ++i) {
+					if (i)
+						out << ", ";
+					out << value[i];
+				}
+				out << '}';
+			}
+		}
+		template <typename T> std::string formatValue(const T& value) {
+			std::ostringstream output;
+			printValue(output, value);
+			return output.str();
+		}
+		template <typename Range> std::string format(const Range& values) {
+			std::ostringstream out;
+			out << '[';
+			bool first = true;
+			for (const auto value : values) {
+				if (!first)
+					out << ", ";
+				printValue(out, value);
+				first = false;
+			}
+			out << ']';
+			return out.str();
+		}
+		template <typename T> T sample(unsigned value) {
+			if constexpr (std::is_arithmetic_v<T>)
+				return static_cast<T>(value);
+			else {
+				T result{};
+				for (size_t i = 0; i < result.size(); ++i)
+					result[i] = std::uint64_t{value} << (i * 13);
+				return result;
+			}
+		}
+		template <typename T> T maximum() {
+			if constexpr (std::is_arithmetic_v<T>)
+				return (std::numeric_limits<T>::max)();
+			else {
+				T result{};
+				result.fill((std::numeric_limits<std::uint64_t>::max)());
+				return result;
+			}
+		}
+		template <typename Column> auto makeFixture(bool nullable) {
+			using T = Value<Column>;
+			Column column;
+			if constexpr (std::is_same_v<T, bool>)
+				column.data = {false, true, false, true, true};
+			else
+				column.data = {sample<T>(2), sample<T>(5), sample<T>(9), sample<T>(4), sample<T>(8)};
+			if (nullable)
+				column.validity = std::vector<bool>{true, false, true, false, true};
+			return column;
+		}
+		template <typename Column>
+		void expect(Column& column, const std::vector<Value<Column>>& expected,
+		            const std::optional<std::vector<bool>>& validity) {
+			require(std::ranges::equal(column.data, expected),
+			        "Stored rows: expected " + format(expected) + ", got " + format(column.data));
+			require(column.validity == validity, "Validity: expected " + (validity ? format(*validity) : "absent") +
+			                                         ", got " +
+			                                         (column.validity ? format(*column.validity) : "absent"));
+			step("column.row_count();");
+			const auto actualCount = column.row_count();
+			require(actualCount == expected.size(),
+			        "Row count: expected " + std::to_string(expected.size()) + ", got " + std::to_string(actualCount));
+		}
+		template <typename Column> void runCase(std::string_view scenario, bool nullable) {
+			using T = Value<Column>;
+			Column column;
+			if (nullable)
+				column.validity.emplace();
+			if (scenario == "empty") {
+				expect<Column>(column, {}, column.validity);
+				return;
+			}
+			column = makeFixture<Column>(nullable);
+			step("Fixture: data=" + format(column.data) +
+			     ", validity=" + (column.validity ? format(*column.validity) : "absent"));
+			std::vector<T> expected(column.data.begin(), column.data.end());
+			auto validity = column.validity;
+			const auto eraseExpected = [&](const std::vector<size_t>& indices) {
+				std::vector<T> kept;
+				std::optional<std::vector<bool>> keptValidity;
+				if (validity)
+					keptValidity.emplace();
+				for (size_t i = 0; i < expected.size(); ++i) {
+					if (std::ranges::find(indices, i) != indices.end())
+						continue;
+					kept.push_back(expected[i]);
+					if (keptValidity)
+						keptValidity->push_back((*validity)[i]);
+				}
+				expected = std::move(kept);
+				validity = std::move(keptValidity);
+			};
+			if (scenario == "reserve") {
+				step("column.reserve_rows(capacity=40);");
+				column.reserve_rows(40);
+				require(column.data.capacity() >= 40, "Data capacity must be at least 40");
+				if (column.validity)
+					require(column.validity->capacity() >= 40, "Validity capacity must be at least 40");
+			} else if (scenario == "read") {
+				step("Read seeded rows; indices and expected values follow");
+				for (size_t i = 0; i < expected.size(); ++i) {
+					if constexpr (requires { column.row_value(i); }) {
+						// Numeric currently exposes null rows as T{}, rather than optional<T>.
+						const T wanted = validity && !(*validity)[i] ? T{} : expected[i];
+						step("column.row_value(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
+						const auto actual = column.row_value(i);
+						require(actual == wanted, "row_value(" + std::to_string(i) + "): expected " +
+						                              formatValue(wanted) + ", got " + formatValue(actual));
+					} else {
+						// Null read semantics are not defined yet; check only valid values.
+						if (!validity || (*validity)[i]) {
+							step("column.row_values(rowIndex=" + std::to_string(i) +
+							     "); expected=" + formatValue<T>(expected[i]));
+							const auto actual = column.row_values(i);
+							require(actual == expected[i], "row_values(" + std::to_string(i) + "): expected " +
+							                                   formatValue<T>(expected[i]) + ", got " +
+							                                   formatValue(actual));
+						}
+					}
+				}
+			} else if (scenario == "index_read") {
+				if constexpr (requires { column[size_t{}]; }) {
+					step("operator[] reads the underlying stored value");
+					for (size_t i = 0; i < expected.size(); ++i) {
+						step("column[" + std::to_string(i) + "]; expected=" + formatValue<T>(expected[i]));
+						const auto actual = column[i];
+						require(actual == expected[i], "operator[] at row " + std::to_string(i) + ": expected " +
+						                                   formatValue<T>(expected[i]) + ", got " +
+						                                   formatValue(actual));
+					}
+				} else {
+					throw std::runtime_error("This column family has no operator[]");
+				}
+			} else if (scenario == "index_write") {
+				if constexpr (requires { column[size_t{}] = T{}; }) {
+					step("column[2] = " + formatValue(maximum<T>()) + ";");
+					column[2] = maximum<T>();
+					expected[2] = maximum<T>();
+				} else {
+					throw std::runtime_error("This column family has no writable operator[]");
+				}
+			} else if (scenario == "set_row") {
+				if constexpr (requires { column.set_row(size_t{}, T{}); }) {
+					step("column.set_row(rowIndex=2, value=" + formatValue(maximum<T>()) + ");");
+					column.set_row(2, maximum<T>());
+					expected[2] = maximum<T>();
+				} else {
+					throw std::runtime_error("This column family has no set_row()");
+				}
+			} else if (scenario == "push_back") {
+				step("column.push_back(value=" + formatValue(sample<T>(1)) + ");");
+				column.push_back(sample<T>(1));
+				expected.push_back(sample<T>(1));
+				if (validity)
+					validity->push_back(true);
+			} else if (scenario == "limits") {
+				step("push_back zero and maximum values");
+				for (const T value : {T{}, maximum<T>()}) {
+					step("column.push_back(value=" + formatValue(value) + ");");
+					column.push_back(value);
+					expected.push_back(value);
+					if (validity)
+						validity->push_back(true);
+				}
+			} else if (scenario == "append_range") {
+				const std::array<T, 3> values{maximum<T>(), T{}, sample<T>(1)};
+				step("column.append_range(values=" + format(values) + ");");
+				column.append_range(std::span<const T>{values});
+				expected.insert(expected.end(), values.begin(), values.end());
+				if (validity)
+					validity->insert(validity->end(), values.size(), true);
+			} else if (scenario == "append_empty_range") {
+				step("column.append_range(values=[]);");
+				column.append_range(std::span<const T>{});
+			} else if (scenario == "erase_first_row" || scenario == "erase_middle_row" ||
+			           scenario == "erase_last_row") {
+				const size_t index = scenario == "erase_first_row" ? 0 : scenario == "erase_middle_row" ? 2 : 4;
+				step("column.erase_row(rowIndex=" + std::to_string(index) + ");");
+				column.erase_row(index);
+				eraseExpected({index});
+			} else if (scenario == "erase_selected_rows") {
+				const std::array<size_t, 3> rows{3, 0, 3};
+				step("column.erase_rows(rows=" + format(rows) + "); [original row indices]");
+				column.erase_rows(std::span<const size_t>{rows});
+				eraseExpected({0, 3});
+			} else if (scenario == "erase_all_selected_rows") {
+				const std::array<size_t, 5> rows{4, 2, 0, 3, 1};
+				step("column.erase_rows(rows=" + format(rows) + "); [original row indices]");
+				column.erase_rows(std::span<const size_t>{rows});
+				eraseExpected({0, 1, 2, 3, 4});
+			} else if (scenario == "erase_no_selected_rows") {
+				step("column.erase_rows(rows=[]);");
+				column.erase_rows(std::span<const size_t>{});
+			} else if (scenario == "erase_row_range") {
+				step("column.erase_rows(firstRow=1, lastRow=4); [1,4)");
+				column.erase_rows(1, 4);
+				eraseExpected({1, 2, 3});
+			} else if (scenario == "erase_empty_row_range") {
+				step("column.erase_rows(firstRow=2, lastRow=2); [2,2)");
+				column.erase_rows(2, 2);
+			} else if (scenario == "erase_full_row_range") {
+				step("column.erase_rows(firstRow=0, lastRow=5); [0,5)");
+				column.erase_rows(0, 5);
+				eraseExpected({0, 1, 2, 3, 4});
+			} else
+				throw std::runtime_error("Unknown scalar scenario: " + std::string(scenario));
+			expect<Column>(column, expected, validity);
+		}
+	} // namespace
+
+	namespace numeric {
+		void run(std::string_view type, std::string_view scenario, bool nullable) {
+			if (type == "u8")
+				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable);
+			if (type == "u16")
+				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable);
+			if (type == "u32")
+				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable);
+			if (type == "u64")
+				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable);
+			throw std::runtime_error("Unsupported numeric type: " + std::string(type));
+		}
+	} // namespace numeric
+
+	namespace bitset {
+		void run(std::string_view type, std::string_view scenario, bool nullable) {
+			if (type == "u8")
+				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable);
+			if (type == "u16")
+				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable);
+			if (type == "u32")
+				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable);
+			if (type == "u64")
+				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable);
+			if (type == "u128")
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable);
+			if (type == "u256")
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable);
+			throw std::runtime_error("Unsupported bitset type: " + std::string(type));
+		}
+	} // namespace bitset
+
+	namespace bitmap {
+		void run(std::string_view type, std::string_view scenario, bool nullable) {
+			if (type == "bool")
+				return runCase<storage::columnar::Bitmap>(scenario, nullable);
+			throw std::runtime_error("Unsupported bitmap type: " + std::string(type));
+		}
+	} // namespace bitmap
+} // namespace anime::tests::columnar

@@ -57,5 +57,9 @@ Thumbs.db
 *~
 *.swp
 /.vs
-/temp-portal
-/src/tests/entry_integration_test.cpp
+
+# Generated test output and local proxy runtime
+/parser_fuzz_artifacts/
+/parser_stress_artifacts/
+/logs/
+/nginx-*/

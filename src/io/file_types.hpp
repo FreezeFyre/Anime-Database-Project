@@ -5,6 +5,7 @@
 #include <string_view>
 #include <variant>
 #include <vector>
+#include <array>
 #include <stdexcept>
 
 namespace anime::storage {
@@ -57,6 +58,12 @@ enum class dataType : uint8_t {
 	VECU16,
 	VECU32,
 	VECU64,
+	BITMASKU8,
+	BITMASKU16,
+	BITMASKU32,
+	BITMASKU64,
+	BITMASKU128,
+	BITMASKU256,
 	UNKNOWN
 };
 
@@ -72,6 +79,12 @@ struct schemaField {
 		VECU16,
 		VECU32,
 		VECU64,
+		BITMASKU8,
+		BITMASKU16,
+		BITMASKU32,
+		BITMASKU64,
+		BITMASKU128,
+		BITMASKU256,
  		UNKNOWN
 	};
 	enum class filterMode : uint8_t {
@@ -96,6 +109,8 @@ using recordField = std::variant<
 	std::uint16_t,
 	std::uint32_t,
 	std::uint64_t,
+	//std::array<std::uint64_t, 2>, skip for now
+	//std::array<std::uint64_t, 4>, skip for now
 	std::vector<std::uint8_t>,
 	std::vector<std::uint16_t>,
 	std::vector<std::uint32_t>,

@@ -1,6 +1,6 @@
 # Target architecture: LibraryService, authentication, and sessions
 
-**Proposed design, not implemented behavior.** This is the goal-state companion to the [current request/response map](request-response-map.md). `LibraryService` coordinates the entry/group library inside the existing C++ process. Its internal connections are typed function calls and shared ownership boundaries; HTTP and WebSocket connections remain the network layer's responsibility.
+**Target design, not an implementation status report.** Some concepts now have partial implementations (LibraryService, shared sessions, cookies, and library routing); this document still proposes broader ownership, transaction and persistence boundaries. See [current state](current-state.md) for delivered surfaces and gaps. This is the goal-state companion to the [current request/response map](request-response-map.md). `LibraryService` coordinates the entry/group library inside the existing C++ process. Its internal connections are typed function calls and shared ownership boundaries; HTTP and WebSocket connections remain the network layer's responsibility.
 
 ## 1. Overall request and response map
 
