@@ -42,6 +42,9 @@ Syntax: `columnar_test <vector|numeric|bitset|bitmap> <type> <scenario> [require
 The default mode is `required`; vector does not support nullable mode. Vector types are `u8`, `u16`,
 `u32`, `u64`, and `char`; numeric uses the unsigned integer types; bitset additionally supports `u128`
 and `u256`; bitmap uses `bool`. Scenario lists live in the columnar CMake file next to their registrations.
+The `construct` scenarios check FieldInfo factory alternatives and explicit nullability independently of field presence.
+Numeric, bitset, and bitmap construction supports both modes. Vector/string construction rejects nullable metadata;
+the `construct_nullable_rejected` scenario checks that rejection while running in required CLI mode.
 The runner and scalar-family checks are in `src/tests/columnar/`. Scalar cases cover mutable and const
 indexing, proxy copies, null-to-value assignment, null-to-required rejection, nullability, validity,
 and `set_null()`. The current nonnullable `set_null()` contract is a no-op; null proxy assignment

@@ -4,13 +4,14 @@ add_executable(columnar_test
 	"columnar_scalar_test.cpp"
 	"columnar_test.hpp"
 	"${PROJECT_SOURCE_DIR}/src/databases/columnar.hpp"
+	"${PROJECT_SOURCE_DIR}/src/databases/columnar.cpp"
 	"${PROJECT_SOURCE_DIR}/src/databases/columnar.tpp"
 )
 target_include_directories(columnar_test PRIVATE "${PROJECT_SOURCE_DIR}/src")
 set_target_properties(columnar_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 set(COLUMNAR_VECTOR_SCENARIOS
-	empty reserve append_rows append_element append_elements append_penultimate_row
+	construct construct_nullable_rejected empty reserve append_rows append_element append_elements append_penultimate_row
 	set_shorter set_equal set_longer set_empty set_empty_row proxy_assignment
 	erase_first_row erase_middle_row erase_last_row erase_empty_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
@@ -29,7 +30,7 @@ endforeach()
 
 # All families use one executable; labels support CTest filtering.
 set(COLUMNAR_SCALAR_SCENARIOS
-	empty reserve read index_read index_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
+	construct empty reserve read index_read index_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
 	erase_first_row erase_middle_row erase_last_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
 	erase_row_range erase_empty_row_range erase_full_row_range

@@ -10,22 +10,16 @@ namespace anime::storage::columnar {
 	using anime::schema::FieldInfo;
 
 	Column construct(const FieldInfo& field) {
-		/*
-		 * Dosnt support bitsets at the moment, will need to add the ability to check reference tables size
-		 * then select the correct bitset for the size, bitsets should not exceed 128(256 if field is densly populated
-		 * across rows) choosing bitmask vs packed list is hard as you must also consider the speed of comparison
-		 *
-		 * formula for bytes used by list = O + V + T
-		 * where O is the offset size in bytes, V is the validity size in bytes, T is the average tags per row
-		 *
-		 * using uint32_t is more than enough for offset uint32_t = 4 bytes
-		 */
 		switch (field.type) {
 			case anime::storage::schemaField::dataType::BOOL: {
 				return Bitmap{.validity = field.nullability ? std::optional<std::vector<bool>>{std::vector<bool>{}}
 				                                            : std::nullopt};
 			}
 			case anime::storage::schemaField::dataType::STR: {
+				if (field.nullability) {
+					throw std::invalid_argument("Nullable vector/string field '" + field.name + "' is not supported.");
+				}
+
 				return Vector<char>{};
 			}
 			case anime::storage::schemaField::dataType::U8: {
@@ -49,16 +43,62 @@ namespace anime::storage::columnar {
 				                                              : std::nullopt};
 			}
 			case anime::storage::schemaField::dataType::VECU8: {
+				if (field.nullability) {
+					throw std::invalid_argument("Nullable vector/string field '" + field.name + "' is not supported.");
+				}
+
 				return Vector<std::uint8_t>{};
 			}
 			case anime::storage::schemaField::dataType::VECU16: {
+				if (field.nullability) {
+					throw std::invalid_argument("Nullable vector/string field '" + field.name + "' is not supported.");
+				}
+
 				return Vector<std::uint16_t>{};
 			}
 			case anime::storage::schemaField::dataType::VECU32: {
+				if (field.nullability) {
+					throw std::invalid_argument("Nullable vector/string field '" + field.name + "' is not supported.");
+				}
+
 				return Vector<std::uint32_t>{};
 			}
 			case anime::storage::schemaField::dataType::VECU64: {
+				if (field.nullability) {
+					throw std::invalid_argument("Nullable vector/string field '" + field.name + "' is not supported.");
+				}
+
 				return Vector<std::uint64_t>{};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU8: {
+				return Bitset<std::uint8_t>{.validity = field.nullability
+				                                            ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                            : std::nullopt};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU16: {
+				return Bitset<std::uint16_t>{.validity = field.nullability
+				                                             ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                             : std::nullopt};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU32: {
+				return Bitset<std::uint32_t>{.validity = field.nullability
+				                                             ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                             : std::nullopt};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU64: {
+				return Bitset<std::uint64_t>{.validity = field.nullability
+				                                             ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                             : std::nullopt};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU128: {
+				return Bitset<std::array<std::uint64_t, 2>>{.validity = field.nullability
+				                                                            ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                                            : std::nullopt};
+			}
+			case anime::storage::schemaField::dataType::BITMASKU256: {
+				return Bitset<std::array<std::uint64_t, 4>>{.validity = field.nullability
+				                                                            ? std::optional<std::vector<bool>>{std::vector<bool>{}}
+				                                                            : std::nullopt};
 			}
 			default:
 				throw std::runtime_error(" Invalid data type in metadata! ");

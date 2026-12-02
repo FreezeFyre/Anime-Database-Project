@@ -29,6 +29,7 @@ namespace anime::schema {
 		std::string tableTitle;
 		UNIQUENESS uniqueness = UNIQUENESS::NONE;
 		EDIT_POLICY editPolicy = EDIT_POLICY::EDITABLE;
+		bool nullability = false;
 	};
 
 } // namespace anime::schema

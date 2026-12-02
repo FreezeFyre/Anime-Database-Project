@@ -109,8 +109,32 @@ namespace anime::tests::columnar {
 			        "Row count: expected " + std::to_string(expected.size()) + ", got " + std::to_string(actualCount));
 		}
 		template <typename Column>
-		void runCase(std::string_view scenario, bool nullable) {
+		void runCase(std::string_view scenario, bool nullable, storage::schemaField::dataType fieldType) {
 			using T = Value<Column>;
+			if (scenario == "construct") {
+				schema::FieldInfo field{.name = "factory_scalar", .type = fieldType};
+				require(!field.nullability, "FieldInfo must default to nonnullable storage");
+				auto defaultColumn = storage::columnar::construct(field);
+				require(std::holds_alternative<Column>(defaultColumn), "Factory returned the wrong column alternative");
+				require(!std::get<Column>(defaultColumn).validity, "Default field must not allocate validity");
+				for (const auto presence : {schema::FIELD_PRESENCE::REQUIRED, schema::FIELD_PRESENCE::FIELD_OPTIONAL}) {
+					field.presence = presence;
+					field.nullability = nullable;
+					step("construct(field) with explicit nullability and independent field presence");
+					auto constructed = storage::columnar::construct(field);
+					require(std::holds_alternative<Column>(constructed), "Factory returned the wrong column alternative");
+					auto& column = std::get<Column>(constructed);
+					require(column.validity.has_value() == nullable, "Factory must honor explicit nullability");
+					require(column.data.empty(), "Factory must construct an empty column");
+					require(!column.validity || column.validity->empty(), "New validity bitmap must be empty");
+					require(column.is_nullable() == nullable, "Column nullability must match metadata");
+					column.push_back(T{});
+					require(column.is_valid(0), "A stored zero/false value must remain valid in either mode");
+					column.set_null(0);
+					require(column.is_valid(0) == !nullable, "Only nullable storage may mark a row null");
+				}
+				return;
+			}
 			Column column;
 			if (nullable)
 				column.validity.emplace();
@@ -280,13 +304,13 @@ namespace anime::tests::columnar {
 	namespace numeric {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable);
+				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable, storage::schemaField::dataType::U8);
 			if (type == "u16")
-				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable);
+				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable, storage::schemaField::dataType::U16);
 			if (type == "u32")
-				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable);
+				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable, storage::schemaField::dataType::U32);
 			if (type == "u64")
-				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable);
+				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable, storage::schemaField::dataType::U64);
 			throw std::runtime_error("Unsupported numeric type: " + std::string(type));
 		}
 	} // namespace numeric
@@ -294,17 +318,17 @@ namespace anime::tests::columnar {
 	namespace bitset {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU8);
 			if (type == "u16")
-				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU16);
 			if (type == "u32")
-				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU32);
 			if (type == "u64")
-				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU64);
 			if (type == "u128")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable, storage::schemaField::dataType::BITMASKU128);
 			if (type == "u256")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable, storage::schemaField::dataType::BITMASKU256);
 			throw std::runtime_error("Unsupported bitset type: " + std::string(type));
 		}
 	} // namespace bitset
@@ -312,7 +336,7 @@ namespace anime::tests::columnar {
 	namespace bitmap {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "bool")
-				return runCase<storage::columnar::Bitmap>(scenario, nullable);
+				return runCase<storage::columnar::Bitmap>(scenario, nullable, storage::schemaField::dataType::BOOL);
 			throw std::runtime_error("Unsupported bitmap type: " + std::string(type));
 		}
 	} // namespace bitmap

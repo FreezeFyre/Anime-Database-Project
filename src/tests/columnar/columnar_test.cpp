@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #ifdef _MSC_VER
@@ -136,6 +137,47 @@ namespace anime::tests::columnar::vector {
 
 		template <typename T>
 		void runCase(std::string_view name) {
+			if (name == "construct" || name == "construct_nullable_rejected") {
+				using DataType = storage::schemaField::dataType;
+				const auto fieldType = [] {
+					if constexpr (std::is_same_v<T, char>)
+						return DataType::STR;
+					else if constexpr (std::is_same_v<T, std::uint8_t>)
+						return DataType::VECU8;
+					else if constexpr (std::is_same_v<T, std::uint16_t>)
+						return DataType::VECU16;
+					else if constexpr (std::is_same_v<T, std::uint32_t>)
+						return DataType::VECU32;
+					else
+						return DataType::VECU64;
+				}();
+				schema::FieldInfo field{.name = "factory_vector", .type = fieldType};
+				require(!field.nullability, "FieldInfo must default to nonnullable storage");
+				if (name == "construct_nullable_rejected") {
+					field.nullability = true;
+					step("construct(nullable vector/string field) must reject unsupported nullability");
+					try {
+						(void)storage::columnar::construct(field);
+					} catch (const std::invalid_argument& error) {
+						const std::string message = error.what();
+						require(message.find(field.name) != std::string::npos, "Rejection must name the field");
+						require(message.find("Nullable") != std::string::npos, "Rejection must explain nullability");
+						return;
+					}
+					throw std::runtime_error("Factory silently accepted unsupported vector/string nullability");
+				}
+				for (const auto presence : {schema::FIELD_PRESENCE::REQUIRED, schema::FIELD_PRESENCE::FIELD_OPTIONAL}) {
+					field.presence = presence;
+					step("construct(nonnullable vector/string field)");
+					auto constructed = storage::columnar::construct(field);
+					require(std::holds_alternative<Vector<T>>(constructed), "Factory returned the wrong column alternative");
+					auto& column = std::get<Vector<T>>(constructed);
+					expectRows<T>(column, {});
+					column.append_row(std::span<const T>{});
+					expectRows<T>(column, {{}});
+				}
+				return;
+			}
 			if (name == "empty") {
 				Vector<T> column;
 				expectRows<T>(column, {});
