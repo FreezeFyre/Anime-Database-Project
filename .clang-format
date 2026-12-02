@@ -6,7 +6,7 @@ Standard: c++20
 UseTab: ForIndentation
 IndentWidth: 4
 TabWidth: 4
-ColumnLimit: 120
+ColumnLimit: 0
 
 BreakBeforeBraces: Attach
 AllowShortFunctionsOnASingleLine: Empty

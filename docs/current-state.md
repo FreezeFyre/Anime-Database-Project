@@ -39,7 +39,7 @@ standardization is Delta work.
 
 `src/databases/columnar.hpp` / `.tpp` implement Numeric, Bitmap, Bitset and packed Vector containers;
 `columnar.cpp` contains metadata-based construction. Their focused tests use a unified `columnar_test`
-executable with 532 registered cases across four families; see [testing](testing.md).
+executable with registered cases across four families; see [testing](testing.md).
 
 `src/databases/database_template.hpp` / `.cpp` are an evolving generic repository draft, including state
 and buffering ideas. Their inclusion in CMake is not evidence that production entry/group repositories

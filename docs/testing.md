@@ -8,8 +8,9 @@ The commands document available checks; test registration alone does not establi
 ## Column storage
 
 One `columnar_test` executable serves all four column families, independently of unfinished service and
-database implementations. The current matrix registers **532 cases**: 150 vector, 144 numeric,
-204 bitset, and 34 bitmap cases. It does not register a test named simply `columnar_test`.
+database implementations. The matrix covers vector, numeric, bitset, and bitmap columns; use
+`ctest --test-dir build -N -L columnar` to list the current cases. It does not register a test named
+simply `columnar_test`.
 
 ```powershell
 cmake --build build --target columnar_test
@@ -33,15 +34,18 @@ The executable also accepts a single case directly:
 ```powershell
 .\build\columnar_test.exe vector u8 append_rows
 .\build\columnar_test.exe numeric u32 push_back nullable
-.\build\columnar_test.exe bitset u128 set_row required
-.\build\columnar_test.exe bitmap bool set_row nullable
+.\build\columnar_test.exe bitset u128 index_write required
+.\build\columnar_test.exe bitmap bool index_write nullable
 ```
 
 Syntax: `columnar_test <vector|numeric|bitset|bitmap> <type> <scenario> [required|nullable]`.
 The default mode is `required`; vector does not support nullable mode. Vector types are `u8`, `u16`,
 `u32`, `u64`, and `char`; numeric uses the unsigned integer types; bitset additionally supports `u128`
 and `u256`; bitmap uses `bool`. Scenario lists live in the columnar CMake file next to their registrations.
-The runner and scalar-family checks are in `src/tests/columnar/`.
+The runner and scalar-family checks are in `src/tests/columnar/`. Scalar cases cover mutable and const
+indexing, proxy copies, null-to-value assignment, null-to-required rejection, nullability, validity,
+and `set_null()`. The current nonnullable `set_null()` contract is a no-op; null proxy assignment
+to a nonnullable destination is rejected. Tests expect existing nonnullable rows to be valid.
 
 ## Backend checks
 

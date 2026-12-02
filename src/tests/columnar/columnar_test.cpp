@@ -34,7 +34,8 @@ namespace anime::tests::columnar::vector {
 			std::cerr << "  step: " << operation << std::endl;
 		}
 
-		template <typename Range> std::string formatValues(const Range& values) {
+		template <typename Range>
+		std::string formatValues(const Range& values) {
 			std::ostringstream output;
 			output << '[';
 			bool first = true;
@@ -50,7 +51,8 @@ namespace anime::tests::columnar::vector {
 			return output.str();
 		}
 
-		template <typename T> std::string formatRows(std::initializer_list<std::vector<T>> rows) {
+		template <typename T>
+		std::string formatRows(std::initializer_list<std::vector<T>> rows) {
 			std::ostringstream output;
 			output << '[';
 			bool first = true;
@@ -65,7 +67,8 @@ namespace anime::tests::columnar::vector {
 			return output.str();
 		}
 
-		template <typename T> Vector<T> makeColumn(std::initializer_list<std::vector<T>> rows) {
+		template <typename T>
+		Vector<T> makeColumn(std::initializer_list<std::vector<T>> rows) {
 			Vector<T> column;
 			for (const auto& row : rows) {
 				step("column.append_row(values=" + formatValues(row) + ");");
@@ -75,7 +78,8 @@ namespace anime::tests::columnar::vector {
 		}
 
 		// Compare against logical rows, not another implementation of offset mutation.
-		template <typename T> void expectRows(Vector<T>& column, std::initializer_list<std::vector<T>> rows) {
+		template <typename T>
+		void expectRows(Vector<T>& column, std::initializer_list<std::vector<T>> rows) {
 			std::vector<size_t> expectedOffsets{0};
 			std::vector<T> expectedData;
 			for (const auto& row : rows) {
@@ -130,7 +134,8 @@ namespace anime::tests::columnar::vector {
 			}
 		}
 
-		template <typename T> void runCase(std::string_view name) {
+		template <typename T>
+		void runCase(std::string_view name) {
 			if (name == "empty") {
 				Vector<T> column;
 				expectRows<T>(column, {});
@@ -266,6 +271,12 @@ namespace anime::tests::columnar::vector {
 				step("column.erase_elements(0, elements=" + formatValues(elements) + "); [row-relative indices]");
 				column.erase_elements(0, elements);
 				expectRows<T>(column, {{1, 3, 5}, {9}});
+			} else if (name == "erase_duplicate_elements") {
+				column = makeColumn<T>({{1, 2}, {9}});
+				const std::array<size_t, 3> elements{0, 0, 1};
+				step("column.erase_elements(rowIndex=0, elements=[0, 0, 1]); [duplicate original indices]");
+				column.erase_elements(0, elements);
+				expectRows<T>(column, {{}, {9}});
 			} else if (name == "erase_element_range") {
 				step("column.erase_elements(0, 1, 3);");
 				column.erase_elements(0, 1, 3);

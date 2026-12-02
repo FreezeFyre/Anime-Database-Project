@@ -15,7 +15,7 @@ set(COLUMNAR_VECTOR_SCENARIOS
 	erase_first_row erase_middle_row erase_last_row erase_empty_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
 	erase_row_range erase_empty_row_range erase_full_row_range
-	erase_element erase_selected_elements erase_element_range erase_empty_element_range
+	erase_element erase_selected_elements erase_duplicate_elements erase_element_range erase_empty_element_range
 	remove_repeated_value remove_missing_value remove_values element_limits
 )
 foreach(element_type IN ITEMS u8 u16 u32 u64 char)
@@ -23,13 +23,13 @@ foreach(element_type IN ITEMS u8 u16 u32 u64 char)
 		set(test_name anime.tests.columnar.vector.${element_type}.${scenario})
 		add_test(NAME ${test_name} COMMAND columnar_test vector ${element_type} ${scenario})
 		set_tests_properties(${test_name} PROPERTIES TIMEOUT 10
-			LABELS "columnar;columnar.vector;${element_type}")
+			LABELS "columnar;columnar.vector;${element_type};required")
 	endforeach()
 endforeach()
 
 # All families use one executable; labels support CTest filtering.
 set(COLUMNAR_SCALAR_SCENARIOS
-	empty reserve read push_back append_range append_empty_range limits
+	empty reserve read index_read index_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
 	erase_first_row erase_middle_row erase_last_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
 	erase_row_range erase_empty_row_range erase_full_row_range
@@ -37,18 +37,20 @@ set(COLUMNAR_SCALAR_SCENARIOS
 foreach(column_family IN ITEMS numeric bitset bitmap)
 	set(column_types u8 u16 u32 u64)
 	set(column_scenarios ${COLUMNAR_SCALAR_SCENARIOS})
-	if(column_family STREQUAL "numeric")
-		list(APPEND column_scenarios index_read index_write)
-	elseif(column_family STREQUAL "bitset")
+	if(column_family STREQUAL "bitset")
 		list(APPEND column_types u128 u256)
-		list(APPEND column_scenarios set_row)
-	else()
+	elseif(column_family STREQUAL "bitmap")
 		set(column_types bool)
-		list(APPEND column_scenarios set_row)
 	endif()
 	foreach(element_type IN LISTS column_types)
 		foreach(nullability IN ITEMS required nullable)
-			foreach(scenario IN LISTS column_scenarios)
+			set(mode_scenarios ${column_scenarios})
+			if(nullability STREQUAL "nullable")
+				list(APPEND mode_scenarios proxy_null_copy)
+			else()
+				list(APPEND mode_scenarios proxy_null_to_required)
+			endif()
+			foreach(scenario IN LISTS mode_scenarios)
 				set(test_name anime.tests.columnar.${column_family}.${element_type}.${scenario}_${nullability})
 				add_test(NAME ${test_name} COMMAND columnar_test ${column_family} ${element_type} ${scenario} ${nullability})
 				set_tests_properties(${test_name} PROPERTIES TIMEOUT 10

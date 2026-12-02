@@ -13,11 +13,13 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace anime::tests::columnar {
 	namespace {
-		template <typename Column> using Value = typename decltype(Column{}.data)::value_type;
+		template <typename Column>
+		using Value = typename decltype(Column{}.data)::value_type;
 
 		void require(bool condition, const std::string& message) {
 			if (!condition)
@@ -26,7 +28,8 @@ namespace anime::tests::columnar {
 		void step(std::string_view message) {
 			std::cerr << "  step: " << message << std::endl;
 		}
-		template <typename T> void printValue(std::ostream& out, const T& value) {
+		template <typename T>
+		void printValue(std::ostream& out, const T& value) {
 			if constexpr (std::is_arithmetic_v<T>)
 				out << +value;
 			else {
@@ -39,12 +42,14 @@ namespace anime::tests::columnar {
 				out << '}';
 			}
 		}
-		template <typename T> std::string formatValue(const T& value) {
+		template <typename T>
+		std::string formatValue(const T& value) {
 			std::ostringstream output;
 			printValue(output, value);
 			return output.str();
 		}
-		template <typename Range> std::string format(const Range& values) {
+		template <typename Range>
+		std::string format(const Range& values) {
 			std::ostringstream out;
 			out << '[';
 			bool first = true;
@@ -57,7 +62,8 @@ namespace anime::tests::columnar {
 			out << ']';
 			return out.str();
 		}
-		template <typename T> T sample(unsigned value) {
+		template <typename T>
+		T sample(unsigned value) {
 			if constexpr (std::is_arithmetic_v<T>)
 				return static_cast<T>(value);
 			else {
@@ -67,7 +73,8 @@ namespace anime::tests::columnar {
 				return result;
 			}
 		}
-		template <typename T> T maximum() {
+		template <typename T>
+		T maximum() {
 			if constexpr (std::is_arithmetic_v<T>)
 				return (std::numeric_limits<T>::max)();
 			else {
@@ -76,7 +83,8 @@ namespace anime::tests::columnar {
 				return result;
 			}
 		}
-		template <typename Column> auto makeFixture(bool nullable) {
+		template <typename Column>
+		auto makeFixture(bool nullable) {
 			using T = Value<Column>;
 			Column column;
 			if constexpr (std::is_same_v<T, bool>)
@@ -95,12 +103,13 @@ namespace anime::tests::columnar {
 			require(column.validity == validity, "Validity: expected " + (validity ? format(*validity) : "absent") +
 			                                         ", got " +
 			                                         (column.validity ? format(*column.validity) : "absent"));
-			step("column.row_count();");
-			const auto actualCount = column.row_count();
+			step("const column.row_count();");
+			const auto actualCount = std::as_const(column).row_count();
 			require(actualCount == expected.size(),
 			        "Row count: expected " + std::to_string(expected.size()) + ", got " + std::to_string(actualCount));
 		}
-		template <typename Column> void runCase(std::string_view scenario, bool nullable) {
+		template <typename Column>
+		void runCase(std::string_view scenario, bool nullable) {
 			using T = Value<Column>;
 			Column column;
 			if (nullable)
@@ -135,57 +144,77 @@ namespace anime::tests::columnar {
 				require(column.data.capacity() >= 40, "Data capacity must be at least 40");
 				if (column.validity)
 					require(column.validity->capacity() >= 40, "Validity capacity must be at least 40");
-			} else if (scenario == "read") {
-				step("Read seeded rows; indices and expected values follow");
+			} else if (scenario == "read" || scenario == "index_read") {
+				const Column& readOnly = column;
 				for (size_t i = 0; i < expected.size(); ++i) {
-					if constexpr (requires { column.row_value(i); }) {
-						// Numeric currently exposes null rows as T{}, rather than optional<T>.
-						const T wanted = validity && !(*validity)[i] ? T{} : expected[i];
+					const T wanted = validity && !(*validity)[i] ? T{} : T(expected[i]);
+					T actual{};
+					if (scenario == "index_read") {
+						step("mutable column[" + std::to_string(i) + "]; expected=" + formatValue(wanted));
+						actual = column[i];
+						require(actual == wanted, "Mutable operator[]: expected " + formatValue(wanted) +
+						                              ", got " + formatValue(actual));
+						step("const column[" + std::to_string(i) + "]; expected=" + formatValue(wanted));
+						actual = readOnly[i];
+					} else if constexpr (requires { column.row_value(i); }) {
 						step("column.row_value(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
-						const auto actual = column.row_value(i);
-						require(actual == wanted, "row_value(" + std::to_string(i) + "): expected " +
-						                              formatValue(wanted) + ", got " + formatValue(actual));
+						actual = column.row_value(i);
 					} else {
-						// Null read semantics are not defined yet; check only valid values.
-						if (!validity || (*validity)[i]) {
-							step("column.row_values(rowIndex=" + std::to_string(i) +
-							     "); expected=" + formatValue<T>(expected[i]));
-							const auto actual = column.row_values(i);
-							require(actual == expected[i], "row_values(" + std::to_string(i) + "): expected " +
-							                                   formatValue<T>(expected[i]) + ", got " +
-							                                   formatValue(actual));
-						}
+						step("column.row_values(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
+						actual = column.row_values(i);
 					}
-				}
-			} else if (scenario == "index_read") {
-				if constexpr (requires { column[size_t{}]; }) {
-					step("operator[] reads the underlying stored value");
-					for (size_t i = 0; i < expected.size(); ++i) {
-						step("column[" + std::to_string(i) + "]; expected=" + formatValue<T>(expected[i]));
-						const auto actual = column[i];
-						require(actual == expected[i], "operator[] at row " + std::to_string(i) + ": expected " +
-						                                   formatValue<T>(expected[i]) + ", got " +
-						                                   formatValue(actual));
-					}
-				} else {
-					throw std::runtime_error("This column family has no operator[]");
+					require(actual == wanted, "Row " + std::to_string(i) + ": expected " + formatValue(wanted) +
+					                              ", got " + formatValue(actual));
 				}
 			} else if (scenario == "index_write") {
-				if constexpr (requires { column[size_t{}] = T{}; }) {
-					step("column[2] = " + formatValue(maximum<T>()) + ";");
-					column[2] = maximum<T>();
-					expected[2] = maximum<T>();
-				} else {
-					throw std::runtime_error("This column family has no writable operator[]");
+				for (const size_t i : {size_t{1}, size_t{2}}) {
+					step("column[" + std::to_string(i) + "] = " + formatValue(maximum<T>()) + ";");
+					column[i] = maximum<T>();
+					expected[i] = maximum<T>();
+					if (validity)
+						(*validity)[i] = true;
 				}
-			} else if (scenario == "set_row") {
-				if constexpr (requires { column.set_row(size_t{}, T{}); }) {
-					step("column.set_row(rowIndex=2, value=" + formatValue(maximum<T>()) + ");");
-					column.set_row(2, maximum<T>());
-					expected[2] = maximum<T>();
-				} else {
-					throw std::runtime_error("This column family has no set_row()");
+			} else if (scenario == "proxy_copy") {
+				step("column[1] = column[2]; [copy valid row into initially null destination]");
+				column[1] = column[2];
+				expected[1] = expected[2];
+				if (validity)
+					(*validity)[1] = true;
+				step("column[2] = column[2]; [self assignment]");
+				column[2] = column[2];
+			} else if (scenario == "proxy_null_copy") {
+				require(nullable, "proxy_null_copy requires nullable mode");
+				step("column[2] = column[1]; [copy null row]");
+				column[2] = column[1];
+				(*validity)[2] = false;
+				require(T(column[2]) == T{}, "Null proxy read must yield the default value");
+			} else if (scenario == "proxy_null_to_required") {
+				Column source = makeFixture<Column>(true);
+				step("requiredColumn[2] = nullableSource[1]; [null source must throw invalid_argument]");
+				bool rejected = false;
+				try {
+					column[2] = source[1];
+				} catch (const std::invalid_argument&) {
+					rejected = true;
 				}
+				require(rejected, "Null proxy assignment to required column must throw invalid_argument");
+			} else if (scenario == "nullability") {
+				step("const column.is_nullable(); expected=" + std::to_string(nullable));
+				require(std::as_const(column).is_nullable() == nullable, "is_nullable must report validity presence");
+			} else if (scenario == "validity") {
+				for (size_t i = 0; i < expected.size(); ++i) {
+					const bool wanted = !validity || (*validity)[i];
+					step("const column.is_valid(rowIndex=" + std::to_string(i) + "); expected=" + std::to_string(wanted));
+					require(std::as_const(column).is_valid(i) == wanted, "is_valid(" + std::to_string(i) +
+					                                                         "): expected " + std::to_string(wanted));
+				}
+			} else if (scenario == "set_null") {
+				step("column.set_null(rowIndex=2);");
+				column.set_null(2);
+				if (validity)
+					(*validity)[2] = false;
+				const T wanted = nullable ? T{} : T(expected[2]);
+				require(T(column[2]) == wanted, "set_null read: expected " + formatValue(wanted));
 			} else if (scenario == "push_back") {
 				step("column.push_back(value=" + formatValue(sample<T>(1)) + ");");
 				column.push_back(sample<T>(1));
@@ -213,7 +242,8 @@ namespace anime::tests::columnar {
 				column.append_range(std::span<const T>{});
 			} else if (scenario == "erase_first_row" || scenario == "erase_middle_row" ||
 			           scenario == "erase_last_row") {
-				const size_t index = scenario == "erase_first_row" ? 0 : scenario == "erase_middle_row" ? 2 : 4;
+				const size_t index = scenario == "erase_first_row" ? 0 : scenario == "erase_middle_row" ? 2
+				                                                                                        : 4;
 				step("column.erase_row(rowIndex=" + std::to_string(index) + ");");
 				column.erase_row(index);
 				eraseExpected({index});
