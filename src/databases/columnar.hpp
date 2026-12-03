@@ -57,15 +57,21 @@ using anime::schema::FieldInfo;
 		void remove_value(size_t rowIndex, const T& value);
 		void remove_values(size_t rowIndex, std::span<const T> values);
 	};
-	template <typename T> struct Numeric {
-		std::optional<std::vector<bool>> validity = std::nullopt;
+
+	template <typename T> struct Scalar{
+		explicit Scalar(bool nullable = false) {
+			if (nullable) {
+				validity.emplace();
+			}
+		}
+		std::optional<std::vector<bool>> validity;
 		std::vector<T> data;
 
 		private: struct Proxy {
-			Numeric& reference;
+			Scalar& reference;
 			size_t index;
 
-			Proxy(Numeric& reference, size_t index) : reference(reference), index(index) {}
+			Proxy(Scalar& reference, size_t index) : reference(reference), index(index) {}
 
 			Proxy& operator=(const T& value) {
 				reference.data[index] = value;
@@ -87,7 +93,7 @@ using anime::schema::FieldInfo;
 				return (*this = source.reference.data[source.index]);
 			}
 			operator T() const {
-				return static_cast<const Numeric&>(reference)[index];
+				return static_cast<const Scalar&>(reference)[index];
 			}
 		}; public:
 		Proxy operator[](size_t index) {
@@ -114,119 +120,16 @@ using anime::schema::FieldInfo;
 		void erase_rows(size_t firstRow, size_t lastRow);
 	};
 
-	template <typename T> struct Bitset {
-		std::optional<std::vector<bool>> validity;
-		std::vector<T> data;
-
-		private: struct Proxy {
-			Bitset& reference;
-			size_t index;
-
-			Proxy(Bitset& reference, size_t index) : reference(reference), index(index) {}
-
-			Proxy& operator=(const T& value) {
-				reference.data[index] = value;
-				if (reference.validity) {
-					(*reference.validity)[index] = true;
-				}
-				return *this;
-			}
-			Proxy& operator=(const Proxy& source) {
-				const bool sourceValid = !source.reference.validity || (*source.reference.validity)[source.index];
-				if (!sourceValid) {
-					if (!reference.validity) {
-						throw std::invalid_argument("Cannot assign a null row to a nonnullable column.");
-					}
-					(*reference.validity)[index] = false;
-					return *this;
-				}
-
-				return (*this = source.reference.data[source.index]);
-			}
-			operator T() const {
-				return static_cast<const Bitset&>(reference)[index];
-			}
-		}; public:
-		Proxy operator[](size_t index) {
-			return Proxy{*this, index};
-		}
-		T operator[](size_t index) const {
-			return (!validity || (*validity)[index]) ? data[index] : T{};
-		}
-
-		bool is_nullable() const;
-		bool is_valid(size_t rowIndex) const;
-
-		T row_values(size_t rowIndex);
-		size_t row_count() const;
-
-		void reserve_rows(size_t capacity);
-
-		void set_null(size_t rowIndex);
-		void push_back(const T& value);
-		void append_range(std::span<const T> values);
-
-		void erase_row(size_t rowIndex);
-		void erase_rows(std::span<const size_t> rows);
-		void erase_rows(size_t firstRow, size_t lastRow);
+	template <typename T> struct Numeric : Scalar<T>{
+		using Scalar<T>::Scalar;
+	};
+	template <typename T> struct Bitset : public Scalar<T> {
+		using Scalar<T>::Scalar;
+	};
+	struct Bitmap : public Scalar<bool> {
+		using Scalar<bool>::Scalar;
 	};
 
-	struct Bitmap {
-		std::optional<std::vector<bool>> validity;
-		std::vector<bool> data;
-
-		private: struct Proxy {
-			Bitmap& reference;
-			size_t index;
-
-			Proxy(Bitmap& reference, size_t index) : reference(reference), index(index) {}
-
-			Proxy& operator=(const bool& value) {
-				reference.data[index] = value;
-				if (reference.validity) {
-					(*reference.validity)[index] = true;
-				}
-				return *this;
-			}
-			Proxy& operator=(const Proxy& source) {
-				const bool sourceValid = !source.reference.validity || (*source.reference.validity)[source.index];
-				if (!sourceValid) {
-					if (!reference.validity) {
-						throw std::invalid_argument("Cannot assign a null row to a nonnullable column.");
-					}
-					(*reference.validity)[index] = false;
-					return *this;
-				}
-
-				return (*this = source.reference.data[source.index]);
-			}
-			operator bool() const {
-				return static_cast<const Bitmap&>(reference)[index];
-			}
-		}; public:
-		Proxy operator[](size_t index) {
-			return Proxy{*this, index};
-		}
-		bool operator[](size_t index) const {
-			return (!validity || (*validity)[index]) ? data[index] : bool{};
-		}
-
-		bool is_nullable() const;
-		bool is_valid(size_t rowIndex) const;
-
-		bool row_values(size_t rowIndex);
-		size_t row_count() const;
-
-		void reserve_rows(size_t capacity);
-
-		void set_null(size_t rowIndex);
-		void push_back(bool value);
-		void append_range(std::span<const bool> values);
-
-		void erase_row(size_t rowIndex);
-		void erase_rows(std::span<const size_t> rows);
-		void erase_rows(size_t firstRow, size_t lastRow);
-	};
 
 	using Column = std::variant<Vector<std::uint8_t>,Vector<std::uint16_t>,Vector<std::uint32_t>,Vector<std::uint64_t>,Vector<char>, Numeric<std::uint8_t>, Numeric<std::uint16_t>, Numeric<std::uint32_t>, Numeric<std::uint64_t>, Bitset<std::uint8_t>, Bitset<std::uint16_t>, Bitset<std::uint32_t>, Bitset<std::uint64_t>, Bitset<std::array<std::uint64_t,2>>, Bitset<std::array<std::uint64_t,4>>, Bitmap>;
 
