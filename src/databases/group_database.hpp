@@ -55,20 +55,20 @@ class groupDB {
 		void attachMembers(const std::unordered_map<GroupId, std::vector<EntryId>>& memberships); // this updates/checks that the memberships in groups match declared entry memberships
 
 		// Read Handlers
-		void section(const sectionHeader& header);
-		void schema(const sectionHeader& section, const schemaData& schema);
-		void record(const sectionHeader& section, const recordData& record, const schemaData& schema);
-		void table(const sectionHeader& section, const std::string& table);
+		void section(const SectionHeader& header);
+		void schema(const SectionHeader& section, const SchemaData& schema);
+		void record(const SectionHeader& section, const RecordData& record, const SchemaData& schema);
+		void table(const SectionHeader& section, const std::string& table);
 
 
 		// Write Handlers
-		fileHeader getHeader(fileType type) const;
-		sectionHeader getSection(fileType type, size_t index) const;
-		sectionHeader getSection() const;
-		schemaData getSchema(fileType type, size_t index) const;
-		schemaData getSchema() const;
-		recordData getRecord(fileType type, size_t schemaIndex, size_t recordIndex) const;
-		recordData getTableRecord(fileType type, size_t sectionIndex, size_t rowIndex);
+		FileHeader getHeader(FileType type) const;
+		SectionHeader getSection(FileType type, size_t index) const;
+		SectionHeader getSection() const;
+		SchemaData getSchema(FileType type, size_t index) const;
+		SchemaData getSchema() const;
+		RecordData getRecord(FileType type, size_t schemaIndex, size_t recordIndex) const;
+		RecordData getTableRecord(FileType type, size_t sectionIndex, size_t rowIndex);
 		GroupId getId(size_t index) const;
 		size_t getFieldIndex(const std::string& fieldName) const;
 
@@ -88,9 +88,9 @@ class groupDB {
 		}
 
 		// Operation Utilities
-		void setField(Group& group, size_t fieldIndex, const recordField& value);
-		void addFieldValue(Group& group, size_t fieldIndex, const recordField& value);
-		void removeFieldValue(Group& group, size_t fieldIndex, const recordField& value);
+		void setField(Group& group, size_t fieldIndex, const RecordField& value);
+		void addFieldValue(Group& group, size_t fieldIndex, const RecordField& value);
+		void removeFieldValue(Group& group, size_t fieldIndex, const RecordField& value);
 		void clearField(Group& group, size_t fieldIndex);
 
 
@@ -100,11 +100,11 @@ class groupDB {
 
 
 		// Validation
-		std::vector<size_t> validateSchema(const schemaData& schema) const;
+		std::vector<size_t> validateSchema(const SchemaData& schema) const;
 
 		// Utilities
-		recordField getField(size_t id, size_t fieldIndex) const;
-		recordField getFromGroup(const Group& group, const size_t fieldIndex) const;
+		RecordField getField(size_t id, size_t fieldIndex) const;
+		RecordField getFromGroup(const Group& group, const size_t fieldIndex) const;
 
 };
 

@@ -42,7 +42,7 @@ void fixtureRoundTrip(anime::app::Context& context) {
 	}
 	anime::storage::userDB users;
 	users.load((temp.path/"users.dat").string());
-	const auto kind=anime::storage::fileType::HEADER_DATABASE;
+	const auto kind=anime::storage::FileType::HEADER_DATABASE;
 	const auto header=context.users.getHeader(kind);
 	assert(header.sectionCount==users.getHeader(kind).sectionCount);
 	for(size_t section=0;section<header.sectionCount;++section) {
@@ -161,8 +161,8 @@ void unfinishedLibraryOperationsDoNotMutate() {
 	session.role=anime::domain::USER_ACCOUNT_ROLE::ADMIN;
 
 	const auto snapshot=[&] {
-		std::vector<anime::storage::recordData> entries, groups;
-		const auto kind=anime::storage::fileType::HEADER_DATABASE;
+		std::vector<anime::storage::RecordData> entries, groups;
+		const auto kind=anime::storage::FileType::HEADER_DATABASE;
 		for(size_t i=0;i<context.entries.getSize();++i) entries.push_back(context.entries.getRecord(kind,0,i));
 		for(size_t i=0;i<context.groups.getSection().recordCount;++i) groups.push_back(context.groups.getRecord(kind,0,i));
 		return std::make_pair(entries,groups);
@@ -177,8 +177,8 @@ void unfinishedLibraryOperationsDoNotMutate() {
 		assert(result.error().err==std::string(operation)+" is not implemented.");
 		assert(snapshot()==before);
 	};
-	const Update groupUpdate{groupId,anime::schema::UPDATE_OPERATION::SET_FIELD,2,anime::storage::dataType::STR,std::string{"Draft title"}};
-	const Update entryUpdate{entry.id,anime::schema::UPDATE_OPERATION::SET_FIELD,2,anime::storage::dataType::STR,std::string{"Draft title"}};
+	const Update groupUpdate{groupId,anime::schema::UPDATE_OPERATION::SET_FIELD,2,anime::storage::DataType::STR,std::string{"Draft title"}};
+	const Update entryUpdate{entry.id,anime::schema::UPDATE_OPERATION::SET_FIELD,2,anime::storage::DataType::STR,std::string{"Draft title"}};
 	anime::domain::Group newGroup;
 	newGroup.id=10000;
 	newGroup.name="Unimplemented group";

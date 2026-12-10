@@ -45,7 +45,7 @@ EntryRequest EntryWSC::decode(ACTION_TYPE action, const ByteVector& payload) {
 			EntryCreateRequest createReq;
 
 			// Check and validate schema
-			schemaData schema = readSchema(reader);
+			SchemaData schema = readSchema(reader);
 			std::vector<size_t> fieldIndices;
 			fieldIndices = anime::domain::validateEntrySchema(schema);
 
@@ -105,7 +105,7 @@ Entry EntryWSC::readEntry(ByteReader& reader, std::vector<size_t>& fieldIndices)
 		std::visit([&](const auto& memberPtr) {
 			using FieldType = std::remove_cvref_t<decltype(result.*memberPtr)>;
 			auto value = reader.read<FieldType>();
-			anime::storage::validation::validateField(entryMetadata[fieldIndices[i]].info, recordField{value});
+			anime::storage::validation::validateField(entryMetadata[fieldIndices[i]].info, RecordField{value});
 			result.*memberPtr = std::move(value);
 		}, entryMetadata[fieldIndices[i]].ptr);
 	}

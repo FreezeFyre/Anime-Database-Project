@@ -1,0 +1,317 @@
+#pragma once
+
+#include "database.hpp"
+
+
+#include <chrono>
+#include <format>
+#include <variant>
+
+#include <domain/types.hpp>
+#include <io/fileHandling.hpp>
+#include <io/file_types.hpp>
+#include <schema/field.hpp>
+
+#include "database_ops.hpp"
+#include "validation.hpp"
+
+
+namespace anime::storage {
+	using namespace anime::domain;
+	using namespace anime::filtering;
+	using namespace anime::schema;
+	using namespace anime::storage::validation;
+	using namespace anime::storage::operators;
+	using namespace anime::storage::columnar;
+
+	using anime::storage::helpers::is_vector_v;
+	using anime::storage::helpers::UnsignedInteger;
+	using anime::storage::columnar::helpers::to_column;
+
+
+
+	// Main File I/O
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::load(const std::filesystem::path& file) {
+		try {
+			fileProcessor().readFile(file, *this, FileType::HEADER_DATABASE);// need to re-work filetyping
+		} catch (const std::exception& e) {
+			throw std::runtime_error(" Error Loading Database" + std::string(e.what()));
+		}
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::save(const std::filesystem::path& file) {
+		try {
+			fileProcessor().saveFile(file, *this, FileType::HEADER_DATABASE);
+		} catch (const std::exception& e) {
+			throw std::runtime_error(" Error Saving Database" + std::string(e.what()));
+		}
+	}
+
+
+
+	// Read Handlers
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::section(const SectionHeader& header) {
+
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::schema(const SectionHeader& section, const SchemaData& schema) {
+		if (section.fieldCount != schema.size()) {
+			throw std::runtime_error("Schema size and the declared length contradict.");
+		}
+		_columnMap = validateSchema(_metadata, _fieldNames, schema);
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::record(const SectionHeader& section, const RecordData& record, const SchemaData& schema) {
+		for (const auto& [i, columns] : std::views::enumerate(_state.columns)) {
+			if (!_columnMap[i]) { continue; }
+
+			const size_t index = *_columnMap[i];
+
+			const FieldInfo& fieldInfo = _metadata[i].info;
+			if (std::holds_alternative<std::monostate>(record[index])) {
+				if (fieldInfo.presence == FIELD_PRESENCE::REQUIRED) {
+					throw std::runtime_error("Missing required field: " + fieldInfo.name + " at index: " + std::to_string(index));
+				} else {
+					continue;
+				}
+			}
+
+			std::visit([&](const auto& value, auto& column) {
+				validateField(fieldInfo, value);
+				validateUniqueness(column, value, fieldInfo.uniqueness);
+				using Value = std::remove_cvref_t<decltype(value)>;
+
+				if constexpr (std::same_as<Value, Id>) {
+					if (fieldInfo.name == "id") {
+						_state.idMap[value] = column.row_count()+2;
+					}
+				}
+
+				to_column(column, value);
+			}, record[index],columns);
+		}
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::table(const SectionHeader& section, const std::string& table) {
+
+	}
+
+
+
+	// Write Handlers
+	template <typename Id, typename Row, typename Metadata, typename External>
+	FileHeader DatabaseView<Id, Row, Metadata, External>::getHeader(FileType type) const {
+		switch (type) {
+			case FileType::HEADER_DATABASE:
+				return FileHeader {
+					.type = type,
+					.sectionCount = 1
+				};
+			case FileType::HEADER_TABLE:
+				break;
+			default:
+				throw std::runtime_error("Unknown file type for header: " + std::to_string(static_cast<int>(type)));
+		}
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	SectionHeader DatabaseView<Id, Row, Metadata, External>::getSection(FileType type, size_t index) const {
+		return getSection();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	SectionHeader DatabaseView<Id, Row, Metadata, External>::getSection() const {
+		return SectionHeader {
+			.type = SectionType::SECTION_DATABASE_RECORDS,
+			.title = "DATA",
+			.recordCount = static_cast<std::uint32_t>(_state.rowCount),
+			.fieldCount = _metadata.size(),
+			.hasSchema = true
+		};
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	SchemaData DatabaseView<Id, Row, Metadata, External>::getSchema(FileType type, size_t index) const {
+		return getSchema();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	SchemaData DatabaseView<Id, Row, Metadata, External>::getSchema() const {
+		return _metadata | std::views::transform([&](const auto& field) {
+			return SchemaField {
+				.name = field.info.name,
+				.type = field.info.type,
+				.mode = field.info.mode
+			};
+		}) | std::ranges::to<SchemaData>();
+		
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	RecordData DatabaseView<Id, Row, Metadata, External>::getRecord(FileType type, size_t schemaIndex, size_t recordIndex) const {
+		return RecordData();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	RecordData DatabaseView<Id, Row, Metadata, External>::getTableRecord(FileType type, size_t sectionIndex, size_t rowIndex) {
+		return RecordData();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	Id DatabaseView<Id, Row, Metadata, External>::getId(size_t index) const {
+		assert(index < _state.rowCount);
+		auto& columnIndex = _fieldNames.at("id");
+		const auto* column = std::get_if<Numeric<Id>>(&_state.columns[columnIndex]);
+		return (*column)[index];
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	size_t DatabaseView<Id, Row, Metadata, External>::getFieldIndex(std::string_view fieldName) const {
+		assert(_fieldNames.contains(std::string(fieldName)));
+		return _fieldNames.at(std::string(fieldName));
+	}
+
+
+
+	// Database Mutations
+	template <typename Id, typename Row, typename Metadata, typename External>
+	Id DatabaseView<Id, Row, Metadata, External>::add(const Row& row) {
+		Id result =  _state.nextId;
+		for (auto&& [i, field] : std::views::enumerate(_metadata)) {
+			std::visit([&](const auto& memberPtr, auto& column) {
+				const FieldInfo& info = field.info;
+				const auto& value = row.*memberPtr;
+
+				validateField(info, value);
+				validateUniqueness(column, value, info.uniqueness);
+
+				if (info.name == "id") {
+					to_column(column, result);
+					_state.idMap[result] = _state.rowCount;
+					_state.nextId++;
+				} else if (info.name == "rank") {
+					append_rank(column, value);
+				} else
+					to_column(column, value);
+
+			}, field.ptr, _state.columns[i]);
+		}
+		_state.rowCount++;
+		return result;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::add(std::span<const Row> rows) {
+		return std::vector<Id>();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::update(const std::span<const Update> updates) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const Id& id) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const std::span<const Id> ids) {
+	}
+
+
+
+	// Database Queries
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::contains(const Id& id) const {
+		return _state.idMap.contains(id);
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	Row DatabaseView<Id, Row, Metadata, External>::get(const Id& id) const {
+		return Row();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	std::vector<Row> DatabaseView<Id, Row, Metadata, External>::get(const std::span<const Id> ids) const {
+		return std::vector<Row>();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::filter(const FilterRequest& filters) const {
+		return std::vector<Id>();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::search(std::string_view term) const {
+		return std::vector<Id>();
+	}
+
+
+
+	// Field Mutations
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::setField(Row& row, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::setField(Id id, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::addtoField(Row& row, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::addtoField(Id id, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::removeFieldValue(Row& row, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::removeFieldValue(Id id, size_t fieldIndex, const RecordField& value) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::clearField(Row& row, size_t fieldIndex) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	void DatabaseView<Id, Row, Metadata, External>::clearField(Id id, size_t fieldIndex) {
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	RecordField DatabaseView<Id, Row, Metadata, External>::getField(Id id, size_t index) const {
+		return RecordField();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	RecordField DatabaseView<Id, Row, Metadata, External>::getField(Id id, std::string_view fieldName) const {
+		return RecordField();
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	template <UnsignedInteger U>
+	void DatabaseView<Id, Row, Metadata, External>::append_rank(Numeric<std::uint32_t>& column, U value) {
+		if (value > 0) {
+			for (size_t i = 0; i < column.row_count(); i++) {
+				if (!column.is_valid(i)) {
+					continue;
+				}
+				if (column[i] >= value) {
+					column[i] = column[i] + 1;
+				}
+			}
+		}
+		column.append_row(value);
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	template <typename T, typename U>
+	void DatabaseView<Id, Row, Metadata, External>::append_rank(T& column, U value) {
+		throw std::runtime_error("Incompatible types and column.");
+	}
+
+	// Validation Handlers
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateIds() const {
+		return false;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateRanks() const {
+		return false;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateTitles() const {
+		return false;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateRanges() const {
+		return false;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateReferences() const {
+		return false;
+	}
+	template <typename Id, typename Row, typename Metadata, typename External>
+	bool DatabaseView<Id, Row, Metadata, External>::validateExternal(const External& external) const {
+		return false;
+	}
+
+
+} // namespace anime::storage

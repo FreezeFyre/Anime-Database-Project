@@ -8,16 +8,16 @@ namespace anime::protocol {
 
 using anime::domain::Entry;
 using anime::domain::EntryId;
-using anime::storage::schemaData;
-using anime::storage::sectionHeader;
+using anime::storage::SchemaData;
+using anime::storage::SectionHeader;
 using anime::filtering::FilterRequest;
 
 struct Update {
 	std::uint32_t id;
 	anime::schema::UPDATE_OPERATION operation;
 	std::uint8_t fieldIndex;
-	anime::storage::dataType type;
-	anime::storage::recordField value;
+	anime::storage::DataType type;
+	anime::storage::RecordField value;
 };
 using EntryUpdate = Update;
 
@@ -49,8 +49,8 @@ using EntryRequest = std::variant<
 >;
 
 struct EntryGetResponse {
-	sectionHeader section;
-	schemaData schema;
+	SectionHeader section;
+	SchemaData schema;
 	std::vector<Entry> entries;
 };
 struct EntryIdsResponse {

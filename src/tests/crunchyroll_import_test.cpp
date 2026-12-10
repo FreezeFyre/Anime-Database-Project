@@ -14,11 +14,11 @@ static void require(bool value, const char* message) {
 }
 
 struct Capture {
-    recordData fields;
-    void section(const sectionHeader&) {}
-    void schema(const sectionHeader&, const schemaData&) {}
-    void record(const sectionHeader&, const recordData& r, const schemaData&) { fields = r; }
-    void table(const sectionHeader&, const std::string&) {}
+    RecordData fields;
+    void section(const SectionHeader&) {}
+    void schema(const SectionHeader&, const SchemaData&) {}
+    void record(const SectionHeader&, const RecordData& r, const SchemaData&) { fields = r; }
+    void table(const SectionHeader&, const std::string&) {}
 };
 
 int main(int argc, char** argv) {
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
         }
         fileProcessor parser;
         Capture capture;
-        parser.readFile(fixture, capture, fileType::HEADER_DATABASE);
+        parser.readFile(fixture, capture, FileType::HEADER_DATABASE);
         require(std::get<std::string>(capture.fields[0]).empty(), "Empty text must remain a string");
         for (auto i : {1, 3, 5, 7}) require(std::holds_alternative<std::monostate>(capture.fields[i]), "Blank non-text must be missing");
         require(std::get<std::uint32_t>(capture.fields[2]) == 0, "Explicit zero must not become missing");
@@ -46,14 +46,14 @@ int main(int argc, char** argv) {
             file << "ADP0|1002|0|1|\n0|ANIME_DATA|1|3|1|\n[id:3;0,rank:3;3,title:5;0]\n{0,,\"Missing rank\"}\n";
         }
         bool rejected = false;
-        try { entryDB bad; parser.readFile(fixture, bad, fileType::HEADER_DATABASE); }
+        try { entryDB bad; parser.readFile(fixture, bad, FileType::HEADER_DATABASE); }
         catch (const std::exception&) { rejected = true; }
         require(rejected, "Missing required numeric field must be rejected");
 
         entryDB entries;
         groupDB groups;
-        parser.readFile(argv[1], entries, fileType::HEADER_DATABASE);
-        parser.readFile(argv[2], groups, fileType::HEADER_DATABASE);
+        parser.readFile(argv[1], entries, FileType::HEADER_DATABASE);
+        parser.readFile(argv[2], groups, FileType::HEADER_DATABASE);
         require(entries.getSection().recordCount == 271, "Entry count");
         require(groups.getSection().recordCount == 180, "Storyline group count");
         std::vector<unsigned> memberships(271);

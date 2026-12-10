@@ -13,41 +13,41 @@ namespace anime::storage {
 inline constexpr std::string_view MAGIC_REFERENCE = "ADP0";
 inline constexpr uint32_t FILE_PROCESS_VERSION = 1002;
 
-enum class fileType : uint8_t {
+enum class FileType : uint8_t {
 	HEADER_DATABASE,
 	HEADER_TABLE
 };
-inline fileType STR_TO_FTYPE(const std::string& str) {
-	if (str == "0") return fileType::HEADER_DATABASE;
-	else if (str == "1") return fileType::HEADER_TABLE;
+inline FileType STR_TO_FTYPE(const std::string& str) {
+	if (str == "0") return FileType::HEADER_DATABASE;
+	else if (str == "1") return FileType::HEADER_TABLE;
 	else throw std::invalid_argument("Invalid file type string: " + str);
 }
-struct fileHeader {
+struct FileHeader {
 	std::string magic;
 	uint32_t version;
-	fileType type;
+	FileType type;
 	uint32_t sectionCount;
 };
 
 
-enum class sectionType : uint8_t {
+enum class SectionType : uint8_t {
 	SECTION_DATABASE_RECORDS,
 	SECTION_TAG_LOOKUP
 };
-inline sectionType STR_TO_STYPE(const std::string& str) {
-	if (str == "0") return sectionType::SECTION_DATABASE_RECORDS;
-	else if (str == "1") return sectionType::SECTION_TAG_LOOKUP;
+inline SectionType STR_TO_STYPE(const std::string& str) {
+	if (str == "0") return SectionType::SECTION_DATABASE_RECORDS;
+	else if (str == "1") return SectionType::SECTION_TAG_LOOKUP;
 	else throw std::invalid_argument("Invalid section type string: " + str);
 }
-struct sectionHeader {
-	sectionType type;
+struct SectionHeader {
+	SectionType type;
 	std::string title;
 	uint32_t recordCount;
 	uint32_t fieldCount;
 	bool hasSchema;
 };
 
-enum class dataType : uint8_t {
+enum class DataType : uint8_t {
 	BOOL,
 	U8,
 	U16,
@@ -67,8 +67,8 @@ enum class dataType : uint8_t {
 	UNKNOWN
 };
 
-struct schemaField {
-	enum class dataType : uint8_t {
+struct SchemaField {
+	enum class DataType : uint8_t {
 		BOOL,
 		U8,
 		U16,
@@ -87,7 +87,7 @@ struct schemaField {
 		BITMASKU256,
  		UNKNOWN
 	};
-	enum class filterMode : uint8_t {
+	enum class FilterMode : uint8_t {
 		FM_NONE,
 		FM_RANGE,
 		FM_MULTI_VALUE,
@@ -95,13 +95,13 @@ struct schemaField {
 		FM_UNKNOWN
 	};
 	std::string name;
-	dataType type;
-	filterMode mode;
+	DataType type;
+	FilterMode mode;
 };
 
-using schemaData = std::vector<schemaField>;
+using SchemaData = std::vector<SchemaField>;
 
-using recordField = std::variant<
+using RecordField = std::variant<
 	std::monostate,
 	bool,
 	std::string,
@@ -117,7 +117,11 @@ using recordField = std::variant<
 	std::vector<std::uint64_t>
 >;
 
-using recordData = std::vector<recordField>;
+using RecordData = std::vector<RecordField>;
+using PartialRecord = std::vector<std::optional<RecordField>>;
+
+using IndexMap = std::vector<size_t>;
+using PartialMap = std::vector<std::optional<size_t>>;
 
 
 } // namespace anime::storage

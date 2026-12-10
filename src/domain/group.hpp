@@ -22,8 +22,8 @@ namespace anime::domain {
 	using anime::schema::UPDATE_OPERATION;
 	using anime::schema::VALUE_REFERENCE_TYPE;
 	using anime::protocol::Update;
-	using anime::storage::recordField;
-	using anime::storage::schemaField;
+	using anime::storage::RecordField;
+	using anime::storage::SchemaField;
 	using anime::domain::EntryId;
 	using anime::domain::GroupId;
 	using anime::domain::LookupId;
@@ -72,7 +72,7 @@ namespace anime::domain {
 	struct CompileCondition {
 		enum class CONDITION_TYPE { EQUAL, NOT_EQUAL, GREATER_THAN, LESS_THAN, GREATER_EQUAL, LESS_EQUAL, CONTAINS};
 		std::string field;
-		recordField value;
+		RecordField value;
 		CONDITION_TYPE type;
 	};
 
@@ -95,7 +95,7 @@ namespace anime::domain {
 		GroupField{
 			.info = {
 				.name = "id",
-				.type = schemaField::dataType::U32,
+				.type = SchemaField::dataType::U32,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::ALL_VALUES,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
@@ -104,8 +104,8 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "rank",
-				.type = schemaField::dataType::U32,
-				.mode = schemaField::filterMode::FM_RMV,
+				.type = SchemaField::dataType::U32,
+				.mode = SchemaField::FilterMode::FM_RMV,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::NON_ZERO,
 				.editPolicy = EDIT_POLICY::EDITABLE
@@ -114,7 +114,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "name",
-				.type = schemaField::dataType::STR,
+				.type = SchemaField::dataType::STR,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::EDITABLE
 			},
@@ -122,7 +122,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "description",
-				.type = schemaField::dataType::STR,
+				.type = SchemaField::dataType::STR,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::EDITABLE
 			},
@@ -130,7 +130,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "members",
-				.type = schemaField::dataType::VECU32,
+				.type = SchemaField::dataType::VECU32,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
@@ -139,8 +139,8 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "genres",
-				.type = schemaField::dataType::VECU32,
-				.mode = schemaField::filterMode::FM_MULTI_VALUE,
+				.type = SchemaField::dataType::VECU32,
+				.mode = SchemaField::FilterMode::FM_MULTI_VALUE,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -152,7 +152,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "knownRuntimeMinutes",
-				.type = schemaField::dataType::U64,
+				.type = SchemaField::dataType::U64,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -164,7 +164,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "episodeCount",
-				.type = schemaField::dataType::U32,
+				.type = SchemaField::dataType::U32,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
@@ -178,7 +178,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "movieCount",
-				.type = schemaField::dataType::U32,
+				.type = SchemaField::dataType::U32,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
@@ -191,7 +191,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "seriesCount",
-				.type = schemaField::dataType::U32,
+				.type = SchemaField::dataType::U32,
 				.presence = FIELD_PRESENCE::REQUIRED,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
@@ -204,7 +204,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "fanServiceLevel",
-				.type = schemaField::dataType::U8,
+				.type = SchemaField::dataType::U8,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -216,7 +216,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "status",
-				.type = schemaField::dataType::U8,
+				.type = SchemaField::dataType::U8,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -228,7 +228,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "runtimeComplete",
-				.type = schemaField::dataType::BOOL,
+				.type = SchemaField::dataType::BOOL,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -236,7 +236,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "compiledFromEntryRevision",
-				.type = schemaField::dataType::U64,
+				.type = SchemaField::dataType::U64,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},
@@ -244,7 +244,7 @@ namespace anime::domain {
 		},GroupField{
 			.info = {
 				.name = "compilationVersion",
-				.type = schemaField::dataType::U32,
+				.type = SchemaField::dataType::U32,
 				.uniqueness = UNIQUENESS::NONE,
 				.editPolicy = EDIT_POLICY::INTERNAL_ONLY
 			},

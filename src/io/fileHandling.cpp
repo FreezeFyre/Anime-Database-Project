@@ -31,8 +31,8 @@ inline static bool isNumber(std::string& str) {
 }
 } // namespace
 
-fileHeader fileProcessor::readHeader(std::string& line) {
-	fileHeader header;
+FileHeader fileProcessor::readHeader(std::string& line) {
+	FileHeader header;
 
 	std::string buffer;
 	std::vector<std::string> tokens; 
@@ -63,8 +63,8 @@ fileHeader fileProcessor::readHeader(std::string& line) {
 
 	return header;
 }
-sectionHeader fileProcessor::readSection(const std::string& line) {
-	sectionHeader section;
+SectionHeader fileProcessor::readSection(const std::string& line) {
+	SectionHeader section;
 
 	std::string buffer;
 	std::vector<std::string> tokens;
@@ -97,16 +97,16 @@ sectionHeader fileProcessor::readSection(const std::string& line) {
 }
 
 // Need to add in bounds/type verification
-schemaField::dataType fileProcessor::readDataType(std::string& dataField) {
-	return static_cast<schemaField::dataType>(std::stoi(dataField));
+SchemaField::dataType fileProcessor::readDataType(std::string& dataField) {
+	return static_cast<SchemaField::dataType>(std::stoi(dataField));
 }
-schemaField::filterMode fileProcessor::readFilterMode(std::string& filterField) {
-	return static_cast<schemaField::filterMode>(std::stoi(filterField));
+SchemaField::FilterMode fileProcessor::readFilterMode(std::string& filterField) {
+	return static_cast<SchemaField::FilterMode>(std::stoi(filterField));
 }
-schemaData fileProcessor::readSchema(std::string& line, const int& fieldCount) {
+SchemaData fileProcessor::readSchema(std::string& line, const int& fieldCount) {
 
-	schemaData schema;
-	schemaField fBuffer;
+	SchemaData schema;
+	SchemaField fBuffer;
 	std::string buffer;
 	int phase = 0;
 	bool readingName = true;
@@ -154,20 +154,20 @@ schemaData fileProcessor::readSchema(std::string& line, const int& fieldCount) {
 
 	return schema;
 }
-recordField fileProcessor::parseField(schemaField::dataType type, std::optional<std::string_view> string) {
+RecordField fileProcessor::parseField(SchemaField::dataType type, std::optional<std::string_view> string) {
 	if (string == std::nullopt) {
 		return std::monostate{};
 	} else if (string.value().empty()) {
 		// Empty numeric/vector fields represent missing optional values. Keep
 		// empty text as text; database handlers enforce required-field presence.
-		if (type == schemaField::dataType::STR) {
+		if (type == SchemaField::dataType::STR) {
 			return std::string{};
 		}
 		return std::monostate{};
 	}
 
 	switch (type) {
-		case schemaField::dataType::BOOL: {
+		case SchemaField::dataType::BOOL: {
 			if (string.value() == "1") {
 				return true;
 			} else if (string.value() == "0") {
@@ -176,40 +176,40 @@ recordField fileProcessor::parseField(schemaField::dataType type, std::optional<
 				throw std::runtime_error("Parseing a bool requires a value of 0 or 1 got: " + std::string(string.value()));
 			}
 		}
-		case schemaField::dataType::STR: {
+		case SchemaField::dataType::STR: {
 			return std::string(string.value());
 		}
-		case schemaField::dataType::U8: {
-			return recordField{parseUnsigned<std::uint8_t>(string.value())};
+		case SchemaField::dataType::U8: {
+			return RecordField{parseUnsigned<std::uint8_t>(string.value())};
 		}
-		case schemaField::dataType::U16: {
-			return recordField{parseUnsigned<std::uint16_t>(string.value())};
+		case SchemaField::dataType::U16: {
+			return RecordField{parseUnsigned<std::uint16_t>(string.value())};
 		}
-		case schemaField::dataType::U32: {
-			return recordField{parseUnsigned<std::uint32_t>(string.value())};
+		case SchemaField::dataType::U32: {
+			return RecordField{parseUnsigned<std::uint32_t>(string.value())};
 		}
-		case schemaField::dataType::U64: {
-			return recordField{parseUnsigned<std::uint64_t>(string.value())};
+		case SchemaField::dataType::U64: {
+			return RecordField{parseUnsigned<std::uint64_t>(string.value())};
 		}
-		case schemaField::dataType::VECU8: {
-			return recordField{parseVector<std::vector<std::uint8_t>>(string.value())};
+		case SchemaField::dataType::VECU8: {
+			return RecordField{parseVector<std::vector<std::uint8_t>>(string.value())};
 		}
-		case schemaField::dataType::VECU16: {
-			return recordField{parseVector<std::vector<std::uint16_t>>(string.value())};
+		case SchemaField::dataType::VECU16: {
+			return RecordField{parseVector<std::vector<std::uint16_t>>(string.value())};
 		}
-		case schemaField::dataType::VECU32: {
-			return recordField{parseVector<std::vector<std::uint32_t>>(string.value())};
+		case SchemaField::dataType::VECU32: {
+			return RecordField{parseVector<std::vector<std::uint32_t>>(string.value())};
 		}
-		case schemaField::dataType::VECU64: {
-			return recordField{parseVector<std::vector<std::uint64_t>>(string.value())};
+		case SchemaField::dataType::VECU64: {
+			return RecordField{parseVector<std::vector<std::uint64_t>>(string.value())};
 		}
 		default:
 			throw std::runtime_error("Unexpected or unsupported data type: " + std::to_string(static_cast<uint8_t>(type)));
 	}
 
 }
-recordData fileProcessor::readRecord(schemaData& schema, std::string& line) {
-	recordData record;
+RecordData fileProcessor::readRecord(SchemaData& schema, std::string& line) {
+	RecordData record;
 	size_t fieldCount = schema.size();
 	record.resize(fieldCount);
 
@@ -249,7 +249,7 @@ recordData fileProcessor::readRecord(schemaData& schema, std::string& line) {
 }
 
 // All of the following needs error handling
-std::string fileProcessor::printHeader(const fileHeader& header) {
+std::string fileProcessor::printHeader(const FileHeader& header) {
 	std::ostringstream out;
 
 	out << header.magic << '|'
@@ -259,7 +259,7 @@ std::string fileProcessor::printHeader(const fileHeader& header) {
 
 	return out.str();
 }
-std::string fileProcessor::printSection(const sectionHeader& section) {
+std::string fileProcessor::printSection(const SectionHeader& section) {
 	std::ostringstream out;
 
 	out << static_cast<uint64_t>(section.type) << '|'
@@ -297,7 +297,7 @@ void fileProcessor::printField(std::ostream& out, std::vector<int> value) {
 	out << '}';
 }
 
-std::string fileProcessor::printRecord(const recordData& record, const schemaData& schema) {
+std::string fileProcessor::printRecord(const RecordData& record, const SchemaData& schema) {
 	// Should add schema to variant type validation
 	std::ostringstream out;
 	out.imbue(std::locale::classic());
@@ -319,13 +319,13 @@ std::string fileProcessor::printRecord(const recordData& record, const schemaDat
 std::string fileProcessor::printTableRow(const std::string& row) {
 	return "{\"" + row + "\"}";
 }
-std::string fileProcessor::schemaDataType(const schemaField::dataType& type) {
+std::string fileProcessor::schemaDataType(const SchemaField::dataType& type) {
 	return std::to_string(static_cast<uint8_t>(type));
 }
-std::string fileProcessor::schemaFilterMode(const schemaField::filterMode& mode) {
+std::string fileProcessor::schemaFilterMode(const SchemaField::FilterMode& mode) {
 	return std::to_string(static_cast<uint8_t>(mode));
 }
-std::string fileProcessor::printSchema(const schemaData& schema) {
+std::string fileProcessor::printSchema(const SchemaData& schema) {
 	std::string result;
 	result.push_back('[');
 	for (size_t i = 0; i < schema.size(); i++) {

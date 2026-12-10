@@ -13,17 +13,17 @@
 
 namespace anime::protocol {
 
-using anime::storage::schemaData;
-using anime::storage::sectionHeader;
+using anime::storage::SchemaData;
+using anime::storage::SectionHeader;
 
 class BaseWSC {
 	protected:
-		schemaData readSchema(ByteReader& reader);
-		sectionHeader readSection(ByteReader& reader);
+		SchemaData readSchema(ByteReader& reader);
+		SectionHeader readSection(ByteReader& reader);
 		Update readUpdate(ByteReader& reader);
 
-		void encodeSection(ByteWriter& encoder, const sectionHeader& section);
-		void encodeSchema(ByteWriter& encoder, const schemaData& schema);
+		void encodeSection(ByteWriter& encoder, const SectionHeader& section);
+		void encodeSchema(ByteWriter& encoder, const SchemaData& schema);
 };
 
 class LibraryWSC : protected BaseWSC {

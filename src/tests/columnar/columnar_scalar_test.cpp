@@ -109,7 +109,7 @@ namespace anime::tests::columnar {
 			        "Row count: expected " + std::to_string(expected.size()) + ", got " + std::to_string(actualCount));
 		}
 		template <typename Column>
-		void runCase(std::string_view scenario, bool nullable, storage::schemaField::dataType fieldType) {
+		void runCase(std::string_view scenario, bool nullable, storage::SchemaField::dataType fieldType) {
 			using T = Value<Column>;
 			if (scenario == "construct") {
 				schema::FieldInfo field{.name = "factory_scalar", .type = fieldType};
@@ -304,13 +304,13 @@ namespace anime::tests::columnar {
 	namespace numeric {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable, storage::schemaField::dataType::U8);
+				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable, storage::SchemaField::dataType::U8);
 			if (type == "u16")
-				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable, storage::schemaField::dataType::U16);
+				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable, storage::SchemaField::dataType::U16);
 			if (type == "u32")
-				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable, storage::schemaField::dataType::U32);
+				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable, storage::SchemaField::dataType::U32);
 			if (type == "u64")
-				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable, storage::schemaField::dataType::U64);
+				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable, storage::SchemaField::dataType::U64);
 			throw std::runtime_error("Unsupported numeric type: " + std::string(type));
 		}
 	} // namespace numeric
@@ -318,17 +318,17 @@ namespace anime::tests::columnar {
 	namespace bitset {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU8);
+				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU8);
 			if (type == "u16")
-				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU16);
+				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU16);
 			if (type == "u32")
-				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU32);
+				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU32);
 			if (type == "u64")
-				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable, storage::schemaField::dataType::BITMASKU64);
+				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU64);
 			if (type == "u128")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable, storage::schemaField::dataType::BITMASKU128);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU128);
 			if (type == "u256")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable, storage::schemaField::dataType::BITMASKU256);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU256);
 			throw std::runtime_error("Unsupported bitset type: " + std::string(type));
 		}
 	} // namespace bitset
@@ -336,7 +336,7 @@ namespace anime::tests::columnar {
 	namespace bitmap {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "bool")
-				return runCase<storage::columnar::Bitmap>(scenario, nullable, storage::schemaField::dataType::BOOL);
+				return runCase<storage::columnar::Bitmap>(scenario, nullable, storage::SchemaField::dataType::BOOL);
 			throw std::runtime_error("Unsupported bitmap type: " + std::string(type));
 		}
 	} // namespace bitmap

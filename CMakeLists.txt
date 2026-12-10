@@ -30,7 +30,7 @@ set(PROJECT_CORE_SOURCES
 	"src/domain/group_schema.cpp"
 	"src/domain/group_compiler.cpp"
 	"src/databases/columnar.cpp"
-	"src/databases/database_template.cpp"
+	"src/databases/database.cpp"
 	"src/databases/entry_database.cpp"
 	"src/databases/user_database.cpp"
 	"src/databases/group_database.cpp"
@@ -61,7 +61,7 @@ set(PROJECT_CORE_SOURCES
 	"src/databases/columnar.hpp"
 	"src/databases/columnar.tpp"
 	"src/databases/database_ops.hpp"
-	"src/databases/database_template.hpp"
+	"src/databases/database.hpp"
 	"src/databases/entry_database.hpp"
 	"src/databases/group_database.hpp"
 	"src/databases/library_service.hpp"
@@ -203,3 +203,4 @@ add_test(NAME library_websocket_test COMMAND entry_integration_test --library-we
 add_test(NAME field_validation_test COMMAND entry_integration_test --field-validation)
 
 add_subdirectory(src/tests/columnar)
+add_subdirectory(src/tests/database)

@@ -25,8 +25,8 @@ namespace anime::storage::helpers {
 
 using anime::schema::FieldInfo;
 using anime::schema::VALUE_REFERENCE_TYPE;
-using anime::storage::schemaField;
-using anime::storage::recordData;
+using anime::storage::SchemaField;
+using anime::storage::RecordData;
 
 template <typename> inline constexpr bool always_false_v = false;
 template <typename T> struct is_vector : std::false_type {};
@@ -39,7 +39,7 @@ template <typename T, typename U> concept BothIntegral = std::integral<T> && std
 
 // Should add a helper that tests for compatible typing, ie vector_uint8 is compatible to vector_uint64 but not vice versa etc etc
 
-// Helpers for converting unsigned recordField alternatives.
+// Helpers for converting unsigned RecordField alternatives.
 template <UnsignedInteger Destination, UnsignedInteger Source>
 Destination checkedConvert(const Source input) {
 	if (std::in_range<Destination>(input)) {
@@ -60,8 +60,8 @@ using helpers::checkedConvert;
 
 
 namespace vector_ops {
-	// Overloads for adding unsigned scalar or vector recordField values uniquely.
-	template <UnsignedInteger T> void addUniqueElement(std::vector<T>& field, const recordField& value) {
+	// Overloads for adding unsigned scalar or vector RecordField values uniquely.
+	template <UnsignedInteger T> void addUniqueElement(std::vector<T>& field, const RecordField& value) {
 		std::visit(
 			[&](const auto& input) {
 				using InputType = std::remove_cvref_t<decltype(input)>;
@@ -101,8 +101,8 @@ namespace vector_ops {
 	}
 
 
-	// Overloads for removing unsigned scalar or vector recordField values.
-	template <UnsignedInteger T> void removeElement(std::vector<T>& field, const recordField& value) {
+	// Overloads for removing unsigned scalar or vector RecordField values.
+	template <UnsignedInteger T> void removeElement(std::vector<T>& field, const RecordField& value) {
 		std::visit(
 			[&](const auto& input) {
 				using InputType = std::remove_cvref_t<decltype(input)>;
@@ -152,8 +152,8 @@ namespace vector_ops {
 }
 
 namespace field_ops {
-	// Overloads for assigning recordField values or their alternatives to matching field types.
-	template <typename T> void setField(T& field, const recordField& value) {
+	// Overloads for assigning RecordField values or their alternatives to matching field types.
+	template <typename T> void setField(T& field, const RecordField& value) {
 		// currently using primitive approach
 		// Check if types are the same/compatible and if they are set(primitive is just is_same_v<> but more complex
 		// would be checking ranges/values for integers and vectors of)
@@ -175,7 +175,7 @@ namespace field_ops {
 			throw std::runtime_error(" Provided value must be of the same type as the target field. ");
 		}
 	}
-	// Helper for clearing fields whose types match non-monostate recordField alternatives.
+	// Helper for clearing fields whose types match non-monostate RecordField alternatives.
 	template <typename T> void clearField(T& field) {
 		// Need to decide how to approach, im unsure if i can use native type defualts, string should be empty string,
 		// vector empty vector and any number should be to 0

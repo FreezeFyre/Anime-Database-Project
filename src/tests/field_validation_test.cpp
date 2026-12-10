@@ -32,19 +32,19 @@ namespace {
 		auto b = entries.addEntry(second, USER_ACCOUNT_ROLE::ADMIN);
 		assert(entries.getSize() == 2 && entries.getEntries({a})[0].rank == 1);
 		auto title = [](EntryId id, std::string value) {
-			return EntryUpdate{id, UPDATE_OPERATION::SET_FIELD, 2, dataType::STR, std::move(value)};
+			return EntryUpdate{id, UPDATE_OPERATION::SET_FIELD, 2, DataType::STR, std::move(value)};
 		};
 		assert(entries.getEntries({b})[0].title == "Second");
 		entries.updateEntry({title(a, "First")}, USER_ACCOUNT_ROLE::ADMIN);
 		entries.updateEntry({title(a, ""), title(b, "")}, USER_ACCOUNT_ROLE::ADMIN);
-		entries.updateEntry({{b, UPDATE_OPERATION::SET_FIELD, 13, dataType::VECU32, std::vector<std::uint32_t>{1}},
-		                     {b, UPDATE_OPERATION::ADD_VALUE, 13, dataType::U32, std::uint32_t{2}}},
+		entries.updateEntry({{b, UPDATE_OPERATION::SET_FIELD, 13, DataType::VECU32, std::vector<std::uint32_t>{1}},
+		                     {b, UPDATE_OPERATION::ADD_VALUE, 13, DataType::U32, std::uint32_t{2}}},
 		                    USER_ACCOUNT_ROLE::ADMIN);
 		assert((entries.getEntries({b})[0].characters == std::vector<std::uint32_t>{1, 2}));
 		for (auto op : {UPDATE_OPERATION::SET_FIELD, UPDATE_OPERATION::CLEAR_FIELD, UPDATE_OPERATION::ADD_VALUE,
 		                UPDATE_OPERATION::REMOVE_VALUE})
 			rejects(
-			    [&] { entries.updateEntry({{a, op, 0, dataType::U32, std::uint32_t{99}}}, USER_ACCOUNT_ROLE::ADMIN); });
+			    [&] { entries.updateEntry({{a, op, 0, DataType::U32, std::uint32_t{99}}}, USER_ACCOUNT_ROLE::ADMIN); });
 		// TODO: Add duplicate insert/update and validation-scope regressions once uniqueness is implemented.
 
 		groupDB groups;
@@ -61,7 +61,7 @@ namespace {
 			for (auto op : {UPDATE_OPERATION::SET_FIELD, UPDATE_OPERATION::CLEAR_FIELD, UPDATE_OPERATION::ADD_VALUE,
 			                UPDATE_OPERATION::REMOVE_VALUE})
 				rejects([&] {
-					groups.updateGroups({{g, op, static_cast<std::uint8_t>(i), dataType::U32, std::uint32_t{1}}});
+					groups.updateGroups({{g, op, static_cast<std::uint8_t>(i), DataType::U32, std::uint32_t{1}}});
 				});
 		}
 		std::shared_mutex em, gm;
@@ -133,7 +133,7 @@ namespace {
 		rejects([&] { reloaded.addIdentity(identity); });
 		AuthCreateAccountRequest account{LoginProvider::PASSWORD, "one@example.com", "", "", "Duplicate"};
 		rejects([&] { reloaded.createAccount(account, "hash"); });
-		assert(reloaded.getSection(fileType::HEADER_DATABASE, 0).recordCount == 1);
+		assert(reloaded.getSection(FileType::HEADER_DATABASE, 0).recordCount == 1);
 		account.loginKey = "four";
 		reloaded.createAccount(account, "hash");
 		assert(reloaded.getIdentityId_LoginKey("four") == 4);

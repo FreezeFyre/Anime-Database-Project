@@ -13,16 +13,16 @@ The schema provides the name and data type for each field in a record
 */
 template<typename f>
 	requires FileReadHandler<f>
-void fileProcessor::readFile(const std::filesystem::path& file, f& handler, const fileType& expected_type) {
+void fileProcessor::readFile(const std::filesystem::path& file, f& handler, const FileType& expected_type) {
 	std::ifstream source(file);
 	if (!source.is_open()) {
 		throw std::runtime_error("Failed to Open File: " + file.string());
 	}
 
-	fileHeader header;
-	sectionHeader section;
-	schemaData schema;
-	recordData record;
+	FileHeader header;
+	SectionHeader section;
+	SchemaData schema;
+	RecordData record;
 
 	std::string line;
 	std::string buffer;
@@ -68,7 +68,7 @@ void fileProcessor::readFile(const std::filesystem::path& file, f& handler, cons
 		}
 		if (readRecordLine) {
 			record_pos++;
-			if (section.type == sectionType::SECTION_DATABASE_RECORDS) {
+			if (section.type == SectionType::SECTION_DATABASE_RECORDS) {
 				try {
 					record = readRecord(schema, line);
 				}
@@ -83,7 +83,7 @@ void fileProcessor::readFile(const std::filesystem::path& file, f& handler, cons
 					throw std::runtime_error(e.what() + std::string(" In Record ") + std::to_string(record_pos) + " of Section " + section.title);
 				}
 			}
-			if (section.type == sectionType::SECTION_TAG_LOOKUP) {
+			if (section.type == SectionType::SECTION_TAG_LOOKUP) {
 				buffer = line;
 				buffer.erase(0, 2);
 				buffer.erase(buffer.size() - 2, 2);

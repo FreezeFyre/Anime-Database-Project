@@ -104,7 +104,7 @@ namespace anime::protocol {
 				[&](const auto& memberPtr) {
 					using FieldType = std::remove_cvref_t<decltype(result.*memberPtr)>;
 				    auto value = reader.read<FieldType>();
-				    anime::storage::validation::validateField(entryMetadata[fieldIndices[i]].info, recordField{value});
+				    anime::storage::validation::validateField(entryMetadata[fieldIndices[i]].info, RecordField{value});
 				    result.*memberPtr = std::move(value);
 				},
 				entryMetadata[fieldIndices[i]].ptr);
@@ -119,7 +119,7 @@ namespace anime::protocol {
 				[&](const auto& memberPtr) {
 					using FieldType = std::remove_cvref_t<decltype(result.*memberPtr)>;
 				    auto value = reader.read<FieldType>();
-				    anime::storage::validation::validateField(groupMetadata[fieldIndices[i]].info, recordField{value});
+				    anime::storage::validation::validateField(groupMetadata[fieldIndices[i]].info, RecordField{value});
 				    result.*memberPtr = std::move(value);
 				},
 				groupMetadata[fieldIndices[i]].ptr);

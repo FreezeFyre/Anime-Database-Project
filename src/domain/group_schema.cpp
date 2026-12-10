@@ -4,14 +4,14 @@
 #include <iostream>
 
 namespace anime::domain {
-using anime::storage::schemaData;
+using anime::storage::SchemaData;
 
 
-std::vector<size_t> validateGroupSchema(const schemaData& schema) {
+std::vector<size_t> validateGroupSchema(const SchemaData& schema) {
 	std::vector<size_t> fieldIndices;
 	std::unordered_set<std::string> seen;
 
-	for (const schemaField& field : schema) {
+	for (const SchemaField& field : schema) {
 		if (!seen.insert(field.name).second) {
 			throw std::runtime_error("Duplicate schema field: " + field.name);
 		}

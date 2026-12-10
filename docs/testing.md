@@ -50,6 +50,31 @@ indexing, proxy copies, null-to-value assignment, null-to-required rejection, nu
 and `set_null()`. The current nonnullable `set_null()` contract is a no-op; null proxy assignment
 to a nonnullable destination is rejected. Tests expect existing nonnullable rows to be valid.
 
+## Database views
+
+`database_tests` hosts database test groups in one executable. Current cases use the C++ namespace
+`anime::tests::database::view` and CTest names `anime.tests.database.view.entry.<scenario>`.
+Other database components can add sibling groups without creating another executable.
+
+```powershell
+cmake --build build --config Debug --target database_tests
+ctest --test-dir build -C Debug -L '^database\.view$' --output-on-failure
+ctest --test-dir build -C Debug -N -L database
+.\build\Debug\database_tests.exe view entry get_field
+.\build\Debug\database_tests.exe view entry add_many
+.\build\Debug\database_tests.exe view entry save_reload
+```
+
+Debug arguments are `view entry <scenario>`; the executable requires all three arguments.
+The first argument chooses the component, the second the row fixture, and the third the case.
+See `src/tests/database/CMakeLists.txt` for the scenario list. With a single-configuration build,
+omit `Debug` from the executable path. Each case runs independently with a ten-second CTest timeout.
+Diagnostics print the operation and inputs before calling it, followed by expected and actual values
+on failure. Persistence cases use temporary directories, never the repository's database files.
+
+These are intended-behavior tests for the evolving DatabaseView. Unimplemented methods are expected
+to fail; test registration does not mean that the database implementation is complete. Lookup-table
+storage and external-reference policy remain outside the defined fixture contract.
 ## Backend checks
 
 ```powershell

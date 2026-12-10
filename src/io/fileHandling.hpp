@@ -34,9 +34,9 @@ namespace anime::storage {
 template<typename f>
 concept FileReadHandler = requires(
 	f h,
-	sectionHeader section,
-	schemaData schema,
-	recordData record,
+	SectionHeader section,
+	SchemaData schema,
+	RecordData record,
 	std::string str
 	) {
 		{ h.section(section) } -> std::same_as<void>;
@@ -48,15 +48,15 @@ concept FileReadHandler = requires(
 template<typename f>
 concept FileWriteSource = requires(
 	f h,
-	fileType type,
+	FileType type,
 	size_t sectionIndex,
 	size_t recordIndex
 	) {
-		{ h.getHeader(type) } -> std::same_as<fileHeader>;
-		{ h.getSection(type, sectionIndex) } -> std::same_as<sectionHeader>;
-		{ h.getSchema(type, sectionIndex) } -> std::same_as<schemaData>;
-		{ h.getRecord(type, sectionIndex, recordIndex) } -> std::same_as<recordData>;
-		{ h.getTableRecord(type, sectionIndex, recordIndex) } -> std::same_as<recordData>;
+		{ h.getHeader(type) } -> std::same_as<FileHeader>;
+		{ h.getSection(type, sectionIndex) } -> std::same_as<SectionHeader>;
+		{ h.getSchema(type, sectionIndex) } -> std::same_as<SchemaData>;
+		{ h.getRecord(type, sectionIndex, recordIndex) } -> std::same_as<RecordData>;
+		{ h.getTableRecord(type, sectionIndex, recordIndex) } -> std::same_as<RecordData>;
 };
 
 class fileProcessor {
@@ -64,11 +64,11 @@ class fileProcessor {
 	public:
 		template<typename f>
 			requires FileReadHandler<f>
-		void readFile(const std::filesystem::path& file, f& handler, const fileType& expected_type);
+		void readFile(const std::filesystem::path& file, f& handler, const FileType& expected_type);
 
 		template<typename Source>
 			requires FileWriteSource<Source>
-		void saveFile(const std::filesystem::path& file, Source& source, fileType type);
+		void saveFile(const std::filesystem::path& file, Source& source, FileType type);
 
 	private:
 		inline bool checkMagic(std::string& line) {
@@ -80,13 +80,13 @@ class fileProcessor {
 			else { return false; }
 		}
 
-		fileHeader readHeader(std::string& line);
-		sectionHeader readSection(const std::string& line);
-		schemaField::dataType readDataType(std::string& dataField);
-		schemaField::filterMode readFilterMode(std::string& filterField);
-		schemaData readSchema(std::string& line, const int& fieldCount);
+		FileHeader readHeader(std::string& line);
+		SectionHeader readSection(const std::string& line);
+		SchemaField::dataType readDataType(std::string& dataField);
+		SchemaField::FilterMode readFilterMode(std::string& filterField);
+		SchemaData readSchema(std::string& line, const int& fieldCount);
 	
-		// Helpers for parsing recordField alternatives and constructing the variant from schema types.
+		// Helpers for parsing RecordField alternatives and constructing the variant from schema types.
 		template <typename T> [[nodiscard]] T parseUnsigned(std::string_view string) {
 			bool invalid_digit = std::any_of(string.begin(), string.end(), [&](char c) { return c < '0' || c > '9';});
 			if (invalid_digit) [[unlikely]]{
@@ -139,15 +139,15 @@ class fileProcessor {
 
 			return vector;
 		}
-		recordField parseField(schemaField::dataType type, std::optional<std::string_view> string);
+		RecordField parseField(SchemaField::dataType type, std::optional<std::string_view> string);
 
-		recordData readRecord(schemaData& schema, std::string& line);
+		RecordData readRecord(SchemaData& schema, std::string& line);
 
-		std::string printHeader(const fileHeader& header);
-		std::string printSection(const sectionHeader& section);
-		std::string printSchema(const schemaData& schema);
+		std::string printHeader(const FileHeader& header);
+		std::string printSection(const SectionHeader& section);
+		std::string printSchema(const SchemaData& schema);
 
-		// Overloads for printing recordField alternatives, with additional signed integer and vector overloads.
+		// Overloads for printing RecordField alternatives, with additional signed integer and vector overloads.
 		template <std::unsigned_integral T> requires (!std::same_as<T, bool>)
 		void printField(std::ostream& out, T value) {
 			out << static_cast<std::uint64_t>(value);
@@ -171,10 +171,10 @@ class fileProcessor {
 		void printField(std::ostream& out, std::vector<int> value);
 
 
-		std::string printRecord(const recordData& record, const schemaData& schema);
+		std::string printRecord(const RecordData& record, const SchemaData& schema);
 		std::string printTableRow(const std::string& row);
-		std::string schemaDataType(const schemaField::dataType& type);
-		std::string schemaFilterMode(const schemaField::filterMode& mode);
+		std::string schemaDataType(const SchemaField::dataType& type);
+		std::string schemaFilterMode(const SchemaField::FilterMode& mode);
 
 };
 

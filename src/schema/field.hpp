@@ -21,8 +21,8 @@ namespace anime::schema {
 
 	struct FieldInfo {
 		std::string name;
-		anime::storage::schemaField::dataType type;
-		anime::storage::schemaField::filterMode mode = anime::storage::schemaField::filterMode::FM_NONE;
+		anime::storage::SchemaField::dataType type;
+		anime::storage::SchemaField::FilterMode mode = anime::storage::SchemaField::FilterMode::FM_NONE;
 		FIELD_PRESENCE presence = FIELD_PRESENCE::FIELD_OPTIONAL;
 		VALUE_REFERENCE_TYPE reference = VALUE_REFERENCE_TYPE::NONE;
 		std::optional<Bound> bounds = std::nullopt;

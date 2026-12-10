@@ -21,7 +21,7 @@ void groupDB::load(const std::filesystem::path& filename) {
 	fileProcessor parser;
 
 	try {
-		parser.readFile(filename, *this, fileType::HEADER_DATABASE);
+		parser.readFile(filename, *this, FileType::HEADER_DATABASE);
 	} catch (const std::exception& e) {
 		std::cerr << "Error loading group database: " << e.what() << "\n";
 		throw std::runtime_error(" Error loading database" + std::string(e.what()));
@@ -32,7 +32,7 @@ void groupDB::save(const std::filesystem::path& filename) {
 		throw std::runtime_error("Group uniqueness validation failed before save");
 	fileProcessor parser;
 	try {
-		parser.saveFile(filename, *this, fileType::HEADER_DATABASE);
+		parser.saveFile(filename, *this, FileType::HEADER_DATABASE);
 	} catch (const std::exception& e) {
 		std::cerr << "Error saving group database: " << e.what() << "\n";
 		throw std::runtime_error(" Error saving database" + std::string(e.what()));
@@ -61,18 +61,18 @@ void groupDB::attachMembers(const std::unordered_map<GroupId, std::vector<EntryI
 }
 
 // Read Handlers
-void groupDB::section(const sectionHeader & header) {
-	if (header.type == sectionType::SECTION_DATABASE_RECORDS) {
+void groupDB::section(const SectionHeader & header) {
+	if (header.type == SectionType::SECTION_DATABASE_RECORDS) {
 		groups.reserve(header.recordCount);
 	} else {
 		throw std::runtime_error("Unsupported section header for groups. \n");
 	}
 }
-void groupDB::schema(const sectionHeader& section, const schemaData& schema) {
+void groupDB::schema(const SectionHeader& section, const SchemaData& schema) {
 	fieldMap.clear();
 	fieldMap = validateSchema(schema);
 }
-void groupDB::record(const sectionHeader& section, const recordData& record, const schemaData& schema){
+void groupDB::record(const SectionHeader& section, const RecordData& record, const SchemaData& schema){
 	using anime::storage::helpers::UnsignedInteger;
 
 	Group group{};
@@ -108,36 +108,36 @@ void groupDB::record(const sectionHeader& section, const recordData& record, con
 	idMap.emplace(static_cast<GroupId>(groups[index].id), index);
 
 }
-void groupDB::table(const sectionHeader&, const std::string&) {
+void groupDB::table(const SectionHeader&, const std::string&) {
 	throw std::runtime_error("Lookup-table sections are not supported for groups.");
 }
 
 // Write Handlers
-fileHeader groupDB::getHeader(fileType type) const {
-	fileHeader result = {.type = type, .sectionCount = 1};
+FileHeader groupDB::getHeader(FileType type) const {
+	FileHeader result = {.type = type, .sectionCount = 1};
 	return result;
 }
-sectionHeader groupDB::getSection(fileType type, size_t index) const {
-	return sectionHeader{
-		.type = sectionType::SECTION_DATABASE_RECORDS,
+SectionHeader groupDB::getSection(FileType type, size_t index) const {
+	return SectionHeader{
+		.type = SectionType::SECTION_DATABASE_RECORDS,
 		.title = "GROUP_DATA",
 		.recordCount = static_cast<std::uint32_t>(groups.size()),
 		.fieldCount = groupMetadata.size(),
 		.hasSchema = true
 	};
 }
-sectionHeader groupDB::getSection() const {
-	return sectionHeader{
-		.type = sectionType::SECTION_DATABASE_RECORDS,
+SectionHeader groupDB::getSection() const {
+	return SectionHeader{
+		.type = SectionType::SECTION_DATABASE_RECORDS,
 		.title = "GROUP_DATA",
 		.recordCount = static_cast<std::uint32_t>(groups.size()),
 		.fieldCount = groupMetadata.size(),
 		.hasSchema = true
 	};
 }
-schemaData groupDB::getSchema(fileType type, size_t index) const {
-	schemaData result;
-	schemaField buffer;
+SchemaData groupDB::getSchema(FileType type, size_t index) const {
+	SchemaData result;
+	SchemaField buffer;
 
 	for (size_t i = 0; i < groupMetadata.size(); i++) {
 		buffer.name = groupMetadata[i].info.name;
@@ -149,9 +149,9 @@ schemaData groupDB::getSchema(fileType type, size_t index) const {
 
 	return result;
 }
-schemaData groupDB::getSchema() const {
-	schemaData result;
-	schemaField buffer;
+SchemaData groupDB::getSchema() const {
+	SchemaData result;
+	SchemaField buffer;
 
 	for (size_t i = 0; i < groupMetadata.size(); i++) {
 		buffer.name = groupMetadata[i].info.name;
@@ -163,11 +163,11 @@ schemaData groupDB::getSchema() const {
 
 	return result;
 }
-recordData groupDB::getRecord(fileType type, size_t schemaIndex, size_t recordIndex) const {
-	recordData result;
+RecordData groupDB::getRecord(FileType type, size_t schemaIndex, size_t recordIndex) const {
+	RecordData result;
 
 	for (size_t i = 0; i < groupMetadata.size(); i++) {
-		recordField buffer;
+		RecordField buffer;
 
 		buffer = getField(groups[recordIndex].id, i);
 		result.push_back(buffer);
@@ -175,8 +175,8 @@ recordData groupDB::getRecord(fileType type, size_t schemaIndex, size_t recordIn
 
 	return result;
 }
-recordData groupDB::getTableRecord(fileType type, size_t sectionIndex, size_t rowIndex) {
-	return recordData();
+RecordData groupDB::getTableRecord(FileType type, size_t sectionIndex, size_t rowIndex) {
+	return RecordData();
 }
 
 // Indexing
@@ -188,18 +188,18 @@ void groupDB::constructIdMap(std::unordered_map<GroupId, size_t>& idMap) const {
 }
 
 // Validation
-std::vector<size_t> groupDB::validateSchema(const schemaData& schema) const {
+std::vector<size_t> groupDB::validateSchema(const SchemaData& schema) const {
 	return anime::domain::validateGroupSchema(schema);
 }
 
 // Field Queries
-recordField groupDB::getField(size_t id, size_t fieldIndex) const {
+RecordField groupDB::getField(size_t id, size_t fieldIndex) const {
 	size_t index = idMap.at(id);
 	return getFromGroup(groups[index], fieldIndex);
 }
-recordField groupDB::getFromGroup(const Group& group, const size_t fieldIndex) const {
+RecordField groupDB::getFromGroup(const Group& group, const size_t fieldIndex) const {
 	const GroupMemberPtr& ptr = groupMetadata[fieldIndex].ptr;
-	return std::visit([&](auto memberPtr) { return recordField{group.*memberPtr}; }, ptr);
+	return std::visit([&](auto memberPtr) { return RecordField{group.*memberPtr}; }, ptr);
 }
 std::vector<Group> groupDB::getGroups(const std::vector<GroupId>& ids) const {
 	return ids |
@@ -262,7 +262,7 @@ std::vector<GroupId> groupDB::updateGroups(const std::vector<GroupUpdate>& updat
 				break;
 			}
 			case UPDATE_OPERATION::ADD_VALUE: {
-				if (groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU32) {
+				if (groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
 					throw std::runtime_error("Add value only works with vectors");
 				}
 				try {
@@ -275,7 +275,7 @@ std::vector<GroupId> groupDB::updateGroups(const std::vector<GroupUpdate>& updat
 				break;
 			}
 			case UPDATE_OPERATION::REMOVE_VALUE: {
-				if (groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU32) {
+				if (groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
 					throw std::runtime_error("Remove value only works with vectors");
 				}
 				try {
@@ -311,7 +311,7 @@ void groupDB::deleteGroup(const GroupId id) {
 	constructIdMap(idMap);
 }
 
-void groupDB::setField(Group& group, size_t fieldIndex, const recordField& value) {
+void groupDB::setField(Group& group, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(groupMetadata.at(fieldIndex).info);
 	try {
 		validateField(groupMetadata[fieldIndex].info, value);
@@ -325,7 +325,7 @@ void groupDB::setField(Group& group, size_t fieldIndex, const recordField& value
 		field_ops::setField(group.*memberPtr, input);
 	}, groupMetadata[fieldIndex].ptr, value);
 }
-void groupDB::addFieldValue(Group& group, size_t fieldIndex, const recordField& value) {
+void groupDB::addFieldValue(Group& group, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(groupMetadata.at(fieldIndex).info);
 	try {
 		validateField(groupMetadata[fieldIndex].info, value);
@@ -345,7 +345,7 @@ void groupDB::addFieldValue(Group& group, size_t fieldIndex, const recordField& 
 		}
 	}, groupMetadata[fieldIndex].ptr, value);
 }
-void groupDB::removeFieldValue(Group& group, size_t fieldIndex, const recordField& value) {
+void groupDB::removeFieldValue(Group& group, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(groupMetadata.at(fieldIndex).info);
 	try {
 		validateField(groupMetadata[fieldIndex].info, value);

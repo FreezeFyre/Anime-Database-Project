@@ -113,6 +113,9 @@ using anime::schema::FieldInfo;
 
 		void set_null(size_t rowIndex);
 		void push_back(const T& value);
+		inline void append_row(const T& value) {
+			push_back(value);
+		}
 		void append_range(std::span<const T> values);
 
 		void erase_row(size_t rowIndex);
@@ -135,7 +138,37 @@ using anime::schema::FieldInfo;
 
 	Column construct(const FieldInfo& field);
 
-
+	namespace helpers { // Need to add type saftey for cross typing
+		template <typename T>
+		void to_column(Vector<T>& column, const std::vector<T>& value) {
+			column.append_row(value);
+		}
+		inline void to_column(Vector<char>& column, const std::string_view value) {
+			column.append_row(value);
+		}
+		inline void to_column(Vector<char>& column, const std::string& value) {
+			column.append_row(value);
+		}
+		template <typename T>
+		void to_column(Scalar<T>& column, const T& value) {
+			column.append_row(value);
+		}
+		template <typename T>
+		void to_column(Numeric<T>& column, const T& value) {
+			column.append_row(value);
+		}
+		template <typename T>
+		void to_column(Bitset<T>& column, const T& value) {
+			column.append_row(value);
+		}
+		inline void to_column(Bitmap& column, bool value) {
+			column.append_row(value);
+		}
+		template <typename T, typename U>
+		void to_column(T& column, const U& value) {
+			throw std::runtime_error("Incompatible types and column.");
+		}
+	} // namespace helpers
 
 } // namespace anime::storage::columnar
 

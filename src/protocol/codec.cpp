@@ -24,41 +24,41 @@ Update BaseWSC::readUpdate(ByteReader& reader) {
 			throw std::runtime_error("Unknown update operation.");
 	}
 	r.fieldIndex = reader.read<std::uint8_t>();
-	r.type = static_cast<dataType>(reader.read<std::uint8_t>());
+	r.type = static_cast<DataType>(reader.read<std::uint8_t>());
 	switch (r.type) {
-		case dataType::BOOL:
+		case DataType::BOOL:
 			r.value = reader.read<bool>();
 			break;
-		case dataType::U64:
+		case DataType::U64:
 			r.value = reader.read<std::uint64_t>();
 			break;
-		case dataType::VECU32:
+		case DataType::VECU32:
 			r.value = reader.read<std::vector<std::uint32_t>>();
 			break;
-		case dataType::VECU64:
+		case DataType::VECU64:
 			r.value = reader.read<std::vector<std::uint64_t>>();
 			break;
-		case dataType::U8: {
+		case DataType::U8: {
 			r.value = reader.read<std::uint8_t>();
 			break;
 		}
-		case dataType::U16: {
+		case DataType::U16: {
 			r.value = reader.read<std::uint16_t>();
 			break;
 		}
-		case dataType::U32: {
+		case DataType::U32: {
 			r.value = reader.read<std::uint32_t>();
 			break;
 		}
-		case dataType::STR: {
+		case DataType::STR: {
 			r.value = reader.read<std::string>();
 			break;
 		}
-		case dataType::VECU8: {
+		case DataType::VECU8: {
 			r.value = reader.read<std::vector<std::uint8_t>>();
 			break;
 		}
-		case dataType::VECU16: {
+		case DataType::VECU16: {
 			r.value = reader.read<std::vector<std::uint16_t>>();
 			break;
 		}
@@ -67,25 +67,25 @@ Update BaseWSC::readUpdate(ByteReader& reader) {
 	}
 	return r;
 }
-schemaData BaseWSC::readSchema(ByteReader& reader) {
-	schemaData result;
-	schemaField buffer;
+SchemaData BaseWSC::readSchema(ByteReader& reader) {
+	SchemaData result;
+	SchemaField buffer;
 
 	size_t fieldCount = reader.read<std::uint32_t>();
 
 	for (size_t i = 0; i < fieldCount; i++) {
 		buffer.name = reader.read<std::string>();
-		buffer.type = static_cast<schemaField::dataType>(reader.read<std::uint8_t>());
-		buffer.mode = static_cast<schemaField::filterMode>(reader.read<std::uint8_t>());
+		buffer.type = static_cast<SchemaField::dataType>(reader.read<std::uint8_t>());
+		buffer.mode = static_cast<SchemaField::FilterMode>(reader.read<std::uint8_t>());
 		result.push_back(buffer);
 	}
 
 	return result;
 }
-sectionHeader BaseWSC::readSection(ByteReader& reader) {
-	sectionHeader header;
+SectionHeader BaseWSC::readSection(ByteReader& reader) {
+	SectionHeader header;
 
-	header.type = static_cast<sectionType>(reader.read<std::uint8_t>());
+	header.type = static_cast<SectionType>(reader.read<std::uint8_t>());
 	header.title = reader.read<std::string>();
 	header.recordCount = reader.read<std::uint32_t>();
 	header.fieldCount = reader.read<std::uint32_t>();
@@ -93,14 +93,14 @@ sectionHeader BaseWSC::readSection(ByteReader& reader) {
 
 	return header;
 }
-void BaseWSC::encodeSection(ByteWriter& encoder, const sectionHeader& section) {
+void BaseWSC::encodeSection(ByteWriter& encoder, const SectionHeader& section) {
 	encoder.write(static_cast<uint8_t>(section.type));
 	encoder.write(section.title);
 	encoder.write(section.recordCount);
 	encoder.write(section.fieldCount);
 	encoder.write(static_cast<uint8_t>(section.hasSchema));
 }
-void BaseWSC::encodeSchema(ByteWriter& encoder, const schemaData& schema) {
+void BaseWSC::encodeSchema(ByteWriter& encoder, const SchemaData& schema) {
 	encoder.write(helpers::checkedConvert<std::uint32_t>(schema.size()));
 
 	for (const auto& field : schema) {

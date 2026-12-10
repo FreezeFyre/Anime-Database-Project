@@ -20,20 +20,20 @@ struct ParsedRecord {
 };
 
 struct StressHandler {
-	anime::storage::sectionHeader lastSection{};
-	anime::storage::schemaData lastSchema;
+	anime::storage::SectionHeader lastSection{};
+	anime::storage::SchemaData lastSchema;
 	std::vector<ParsedRecord> records;
 	std::vector<std::string> tables;
 
-	void section(const anime::storage::sectionHeader& section) {
+	void section(const anime::storage::SectionHeader& section) {
 		lastSection = section;
 	}
 
-	void schema(const anime::storage::sectionHeader&, const anime::storage::schemaData& schema) {
+	void schema(const anime::storage::SectionHeader&, const anime::storage::SchemaData& schema) {
 		lastSchema = schema;
 	}
 
-	void record(const anime::storage::sectionHeader&, const anime::storage::recordData& record, const anime::storage::schemaData&) {
+	void record(const anime::storage::SectionHeader&, const anime::storage::RecordData& record, const anime::storage::SchemaData&) {
 		ParsedRecord parsed;
 		parsed.id = std::get<int>(record.at(0));
 		parsed.title = std::get<std::string>(record.at(1));
@@ -43,7 +43,7 @@ struct StressHandler {
 		records.push_back(std::move(parsed));
 	}
 
-	void table(const anime::storage::sectionHeader&, const std::string& value) {
+	void table(const anime::storage::SectionHeader&, const std::string& value) {
 		tables.push_back(value);
 	}
 };
@@ -138,7 +138,7 @@ void validateDatabaseParse(const StressHandler& handler, int expectedRecords) {
 void validateLookupParse(const StressHandler& handler, int expectedEntries) {
 	require(static_cast<int>(handler.tables.size()) == expectedEntries,
 		"Lookup parse table count mismatch.");
-	require(handler.lastSection.type == anime::storage::sectionType::SECTION_TAG_LOOKUP,
+	require(handler.lastSection.type == anime::storage::SectionType::SECTION_TAG_LOOKUP,
 		"Lookup section type mismatch.");
 	require(handler.tables.front() == "value_0_0", "First lookup entry mismatch.");
 	require(handler.tables.back() == "value_3_511", "Last lookup entry mismatch.");
@@ -168,7 +168,7 @@ int main() {
 		auto databaseStart = std::chrono::steady_clock::now();
 		for (int round = 0; round < parseRounds; ++round) {
 			StressHandler handler;
-			parser.readFile(databasePath.string(), handler, anime::storage::fileType::HEADER_DATABASE);
+			parser.readFile(databasePath.string(), handler, anime::storage::FileType::HEADER_DATABASE);
 			validateDatabaseParse(handler, databaseRecordCount);
 		}
 		const auto databaseElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -177,7 +177,7 @@ int main() {
 		auto lookupStart = std::chrono::steady_clock::now();
 		for (int round = 0; round < parseRounds; ++round) {
 			StressHandler handler;
-			parser.readFile(lookupPath.string(), handler, anime::storage::fileType::HEADER_TABLE);
+			parser.readFile(lookupPath.string(), handler, anime::storage::FileType::HEADER_TABLE);
 			validateLookupParse(handler, lookupSectionCount * lookupRecordsPerSection);
 		}
 		const auto lookupElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

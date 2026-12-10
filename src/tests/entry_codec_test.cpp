@@ -42,19 +42,19 @@ void requestFixtures() {
 	ByteWriter updates;
 	updates.write(std::uint32_t{6});
 	std::uint8_t fieldIndex = 0;
-	for (dataType type : {dataType::U8, dataType::U16, dataType::U32,
-	                     dataType::STR, dataType::VECU8, dataType::VECU16}) {
+	for (DataType type : {DataType::U8, DataType::U16, DataType::U32,
+	                     DataType::STR, DataType::VECU8, DataType::VECU16}) {
 		updates.write(std::uint32_t{42});
 		updates.write(static_cast<std::uint8_t>(UPDATE_OPERATION::SET_FIELD));
 		updates.write(fieldIndex++);
 		updates.write(static_cast<std::uint8_t>(type));
 		switch(type) {
-		case dataType::U8: updates.write(std::uint8_t{255}); break;
-		case dataType::U16: updates.write(std::uint16_t{4096}); break;
-		case dataType::U32: updates.write(std::uint32_t{100000}); break;
-		case dataType::STR: updates.write(std::string{"updated"}); break;
-		case dataType::VECU8: updates.write(std::vector<std::uint8_t>{1,255}); break;
-		case dataType::VECU16: updates.write(std::vector<std::uint16_t>{1,4096}); break;
+		case DataType::U8: updates.write(std::uint8_t{255}); break;
+		case DataType::U16: updates.write(std::uint16_t{4096}); break;
+		case DataType::U32: updates.write(std::uint32_t{100000}); break;
+		case DataType::STR: updates.write(std::string{"updated"}); break;
+		case DataType::VECU8: updates.write(std::vector<std::uint8_t>{1,255}); break;
+		case DataType::VECU16: updates.write(std::vector<std::uint16_t>{1,4096}); break;
 		default: break;
 		}
 	}
@@ -115,15 +115,15 @@ void responseFixturesAndCreateRoundTrip() {
 }
 
 void schemaCompatibility() {
-	schemaData required{{"title", schemaField::dataType::STR, schemaField::filterMode::FM_NONE},
-		                {"id", schemaField::dataType::U32, schemaField::filterMode::FM_NONE},
-		                {"rank", schemaField::dataType::U32, schemaField::filterMode::FM_RMV},
-		                {"ip_group", schemaField::dataType::U32, schemaField::filterMode::FM_MULTI_VALUE}};
+	SchemaData required{{"title", SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE},
+		                {"id", SchemaField::dataType::U32, SchemaField::FilterMode::FM_NONE},
+		                {"rank", SchemaField::dataType::U32, SchemaField::FilterMode::FM_RMV},
+		                {"ip_group", SchemaField::dataType::U32, SchemaField::FilterMode::FM_MULTI_VALUE}};
 	assert((validateEntrySchema(required) == std::vector<size_t>{2, 0, 1, 14}));
 	auto duplicate = required;
 	duplicate.push_back(required[0]);
 	expectError([&]{validateEntrySchema(duplicate);},"Duplicate schema field: title");
-	auto wrong=required; wrong[0].type=schemaField::dataType::U8;
+	auto wrong=required; wrong[0].type=SchemaField::dataType::U8;
 	expectError([&]{validateEntrySchema(wrong);},"Schema field has incorrect data type: title");
 	auto unknown=required; unknown[0].name="missing";
 	expectError([&]{validateEntrySchema(unknown);},"Schema field not found in EntryMeta: missing");

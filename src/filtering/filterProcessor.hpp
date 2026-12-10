@@ -25,8 +25,8 @@
 namespace anime::filtering {
 
 using anime::schema::FieldInfo;
-using anime::storage::schemaField;
-using anime::storage::recordField;
+using anime::storage::SchemaField;
+using anime::storage::RecordField;
 using anime::protocol::ByteReader;
 using FilterValue = uint32_t;
 
@@ -59,8 +59,8 @@ concept FilterableDatabase = requires(const Database& db, size_t index, const st
 	{ db.getSize() } -> std::convertible_to<size_t>;
 	{ db.getFieldCount() } -> std::convertible_to<size_t>;
 	{ db.getFieldIndex(fieldName) } -> std::same_as<size_t>;
-	{ db.getFieldInfo(index).mode } -> std::convertible_to<schemaField::filterMode>;
-	{ db.getField(index, index) } -> std::same_as<recordField>;
+	{ db.getFieldInfo(index).mode } -> std::convertible_to<SchemaField::FilterMode>;
+	{ db.getField(index, index) } -> std::same_as<RecordField>;
 	{ db.getId(index) } -> std::same_as<typename Database::IdType>;
 };
 
@@ -87,7 +87,7 @@ class filterProcessor {
 
 		bool validateFilter(const FieldFilter& filter, const FieldInfo& info);
 
-		bool check(const FieldFilter& filter, const recordField& field, const FieldInfo& info);
+		bool check(const FieldFilter& filter, const RecordField& field, const FieldInfo& info);
 };
 
 

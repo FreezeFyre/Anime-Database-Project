@@ -3,14 +3,14 @@
 #include <unordered_set>
 
 namespace anime::domain {
-using anime::storage::schemaData;
+using anime::storage::SchemaData;
 
-std::vector<size_t> validateEntrySchema(const schemaData& schema) {
+std::vector<size_t> validateEntrySchema(const SchemaData& schema) {
 	std::vector<size_t> fieldIndices;
 	std::unordered_set<std::string> seen;
 
 	for (size_t i = 0; i < schema.size(); i++) {
-		const schemaField& field = schema[i];
+		const SchemaField& field = schema[i];
 
 		if (!seen.insert(field.name).second) {
 			std::cerr << "Duplicate schema field: \"" << field.name

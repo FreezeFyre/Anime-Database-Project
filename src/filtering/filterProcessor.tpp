@@ -37,7 +37,7 @@ auto filterProcessor::query(const FilterRequest& request, const Database& databa
 		bool passes = true;
 
 		for (const ValidatedFilter& validatedFilter : validatedFilters) {
-			recordField field = database.getField(i, validatedFilter.fieldIndex);
+			RecordField field = database.getField(i, validatedFilter.fieldIndex);
 
 			const auto& info = database.getFieldInfo(validatedFilter.fieldIndex);
 			if (!check(*validatedFilter.filter, field, info)) {

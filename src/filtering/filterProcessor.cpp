@@ -126,21 +126,21 @@ bool filterProcessor::validateFilter(const FieldFilter& filter, const FieldInfo&
 	}
 
 	switch (info.mode) {
-		case schemaField::filterMode::FM_RANGE: {
+		case SchemaField::FilterMode::FM_RANGE: {
 			if (filter.range.min.has_value() and filter.range.max.has_value() and filter.range.min > filter.range.max) {
 				std::cerr << "Invalid range filter for field \"" << filter.name << "\": min is greater than max.\n";
 				return false;
 			}
 			break;
 		}
-		case schemaField::filterMode::FM_MULTI_VALUE: {
+		case SchemaField::FilterMode::FM_MULTI_VALUE: {
 			if (filter.includeAll.empty() and filter.includeAny.empty()) {
 				std::cerr << "Multi-value filter for field \"" << filter.name << "\" must have at least one includeAll or includeAny value.\n";
 				return false;
 			}
 			break;
 		}
-		case schemaField::filterMode::FM_RMV: {
+		case SchemaField::FilterMode::FM_RMV: {
 			if (filter.includeAny.empty()) {
 				std::cerr << "RMV filter for field \"" << filter.name << "\" must have at least one includeAny value.\n";
 				return false;
@@ -155,14 +155,14 @@ bool filterProcessor::validateFilter(const FieldFilter& filter, const FieldInfo&
 	return true;
 }
 
-bool filterProcessor::check(const FieldFilter& filter, const recordField& field, const FieldInfo& info) {
+bool filterProcessor::check(const FieldFilter& filter, const RecordField& field, const FieldInfo& info) {
 	using anime::storage::helpers::UnsignedInteger;
 	using anime::storage::helpers::UnsignedVector;
 
 	return std::visit( [&](const auto& value) {
 		using FieldType = std::remove_cvref_t<decltype(value)>;
 		switch (info.mode) {
-			case schemaField::filterMode::FM_RANGE: {
+			case SchemaField::FilterMode::FM_RANGE: {
 				if constexpr (UnsignedInteger<FieldType>) {
 					if (checkRange(filter.range, value)) {
 						return true;
@@ -170,7 +170,7 @@ bool filterProcessor::check(const FieldFilter& filter, const recordField& field,
 				}
 				return false;
 			}
-			case schemaField::filterMode::FM_MULTI_VALUE: {
+			case SchemaField::FilterMode::FM_MULTI_VALUE: {
 				if constexpr (UnsignedInteger<FieldType>) {
 					if (!filter.exclude.empty() and std::ranges::contains(filter.exclude, value)) {
 						return false;
@@ -196,7 +196,7 @@ bool filterProcessor::check(const FieldFilter& filter, const recordField& field,
 				} else
 					throw std::runtime_error(" Currently unsupported type for filtering");
 			}
-			case schemaField::filterMode::FM_RMV: {
+			case SchemaField::FilterMode::FM_RMV: {
 				if constexpr(!UnsignedInteger<FieldType>) {
 					return false;
 				}

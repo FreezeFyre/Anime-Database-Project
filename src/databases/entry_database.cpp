@@ -25,6 +25,10 @@
 #include <vector>
 
 #include "group_database.hpp"
+#include <filesystem>
+#include <string_view>
+#include <unordered_set>
+#include <protocol/entry_messages.hpp>
 
 namespace anime::storage {
 
@@ -46,7 +50,7 @@ void entryDB::loadEntries(const std::filesystem::path& file) {
 	fileProcessor parser;
 
 	try {
-		parser.readFile(file, *this, fileType::HEADER_DATABASE);
+		parser.readFile(file, *this, FileType::HEADER_DATABASE);
 		constructIdMap(idMap);
 
 	}
@@ -60,7 +64,7 @@ void entryDB::loadLookupTables(const std::filesystem::path& file) {
 	fileProcessor parser;
 
 	try {
-		parser.readFile(file, *this, fileType::HEADER_TABLE);
+		parser.readFile(file, *this, FileType::HEADER_TABLE);
 		constructTableIndexes(TableIndexes);
 	}
 	catch (const std::exception& e) {
@@ -73,7 +77,7 @@ void entryDB::saveEntries(const std::filesystem::path& file) {
 		throw std::runtime_error("Entry uniqueness validation failed before save");
 	fileProcessor saver;
 	try {
-		saver.saveFile(file, *this, fileType::HEADER_DATABASE);
+		saver.saveFile(file, *this, FileType::HEADER_DATABASE);
 	}
 	catch (const std::exception& e) {
 		std::cerr << "Error Saving Anime Database: " << e.what() << "\n";
@@ -94,13 +98,13 @@ void entryDB::resolveMemberships(groupDB& groups) {
 //====================================
 //			Read Handlers
 //====================================
-void entryDB::section(const sectionHeader& header) {
-	if (header.type == sectionType::SECTION_DATABASE_RECORDS) {
+void entryDB::section(const SectionHeader& header) {
+	if (header.type == SectionType::SECTION_DATABASE_RECORDS) {
 		database.reserve(header.recordCount);
 		return;
 	}
 
-	if (header.type == sectionType::SECTION_TAG_LOOKUP) {
+	if (header.type == SectionType::SECTION_TAG_LOOKUP) {
 		try {
 			validateTable(header.title);
 
@@ -119,11 +123,11 @@ void entryDB::section(const sectionHeader& header) {
 		}
 	}
 }
-void entryDB::schema(const sectionHeader& section, const schemaData& schema) {
+void entryDB::schema(const SectionHeader& section, const SchemaData& schema) {
 	fieldMap.clear();
 	fieldMap = anime::domain::validateEntrySchema(schema);
 }
-void entryDB::record(const sectionHeader& section, const recordData& record, const schemaData& schema) {
+void entryDB::record(const SectionHeader& section, const RecordData& record, const SchemaData& schema) {
 	using anime::storage::helpers::UnsignedInteger;
 
 	Entry entry{};
@@ -160,7 +164,7 @@ void entryDB::record(const sectionHeader& section, const recordData& record, con
 	idMap.emplace(static_cast<EntryId>(database[index].id), index);
 	addMembership(entry.ip_group, entry.id);
 }
-void entryDB::table(const sectionHeader& section, const std::string& table) {
+void entryDB::table(const SectionHeader& section, const std::string& table) {
 	auto found = lookupTables.find(section.title);
 
 	if (found == lookupTables.end()) {
@@ -175,15 +179,15 @@ void entryDB::table(const sectionHeader& section, const std::string& table) {
 //====================================
 //			Write Sources
 //====================================
-fileHeader entryDB::getHeader(fileType type) {
-	fileHeader result;
+FileHeader entryDB::getHeader(FileType type) {
+	FileHeader result;
 	result.type = type;
 
 	switch (type) {
-		case fileType::HEADER_DATABASE:
+		case FileType::HEADER_DATABASE:
 			result.sectionCount = 1;
 			break;
-		case fileType::HEADER_TABLE:
+		case FileType::HEADER_TABLE:
 			result.sectionCount = lookupTables.size();
 			break;
 		default:
@@ -191,10 +195,10 @@ fileHeader entryDB::getHeader(fileType type) {
 	}
 	return result;
 }
-sectionHeader entryDB::getSection(fileType type, size_t sectionIndex) {
-	sectionHeader result;
+SectionHeader entryDB::getSection(FileType type, size_t sectionIndex) {
+	SectionHeader result;
 
-	result.type = sectionType::SECTION_DATABASE_RECORDS; // Placeholder
+	result.type = SectionType::SECTION_DATABASE_RECORDS; // Placeholder
 	result.title = "ANIME_DATA";
 	result.recordCount = database.size();
 	result.fieldCount = entryMetadata.size();
@@ -202,10 +206,10 @@ sectionHeader entryDB::getSection(fileType type, size_t sectionIndex) {
 
 	return result;
 }
-sectionHeader entryDB::getSection() {
-	sectionHeader result;
+SectionHeader entryDB::getSection() {
+	SectionHeader result;
 
-	result.type = sectionType::SECTION_DATABASE_RECORDS; // Placeholder
+	result.type = SectionType::SECTION_DATABASE_RECORDS; // Placeholder
 	result.title = "ANIME_DATA";
 	result.recordCount = database.size();
 	result.fieldCount = entryMetadata.size();
@@ -213,9 +217,9 @@ sectionHeader entryDB::getSection() {
 
 	return result;
 }
-schemaData entryDB::getSchema(fileType type, size_t sectionIndex) {
-	schemaData result;
-	schemaField buffer;
+SchemaData entryDB::getSchema(FileType type, size_t sectionIndex) {
+	SchemaData result;
+	SchemaField buffer;
 
 	for (size_t i = 0; i < entryMetadata.size(); i++) {
 		buffer.name = entryMetadata[i].info.name;
@@ -227,9 +231,9 @@ schemaData entryDB::getSchema(fileType type, size_t sectionIndex) {
 
 	return result;
 }
-schemaData entryDB::getSchema() {
-	schemaData result;
-	schemaField buffer;
+SchemaData entryDB::getSchema() {
+	SchemaData result;
+	SchemaField buffer;
 
 	for (size_t i = 0; i < entryMetadata.size(); i++) {
 		buffer.name = entryMetadata[i].info.name;
@@ -241,11 +245,11 @@ schemaData entryDB::getSchema() {
 
 	return result;
 }
-recordData entryDB::getRecord(fileType type, size_t sectionIndex, size_t recordIndex) {
-	recordData result;
+RecordData entryDB::getRecord(FileType type, size_t sectionIndex, size_t recordIndex) {
+	RecordData result;
 
 	for (size_t i = 0; i < entryMetadata.size(); i++) {
-		recordField buffer;
+		RecordField buffer;
 
 		buffer = getField(database[recordIndex].id, i);
 		result.push_back(buffer);
@@ -253,8 +257,8 @@ recordData entryDB::getRecord(fileType type, size_t sectionIndex, size_t recordI
 
 	return result;
 }
-recordData entryDB::getTableRecord(fileType type, size_t sectionIndex, size_t rowIndex) {
-	recordData result;
+RecordData entryDB::getTableRecord(FileType type, size_t sectionIndex, size_t rowIndex) {
+	RecordData result;
 
 
 
@@ -337,8 +341,8 @@ std::vector<EntryId> entryDB::updateEntry(const std::vector<EntryUpdate>& update
 				break;
 			}
 			case UPDATE_OPERATION::ADD_VALUE: {
-				if (entryMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU8 and
-					entryMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU32) {
+				if (entryMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and
+					entryMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
 					throw std::runtime_error("Add value only works with vectors");
 				}
 				try {
@@ -350,8 +354,8 @@ std::vector<EntryId> entryDB::updateEntry(const std::vector<EntryUpdate>& update
 				break;
 			}
 			case UPDATE_OPERATION::REMOVE_VALUE: {
-				if (entryMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU8 and
-					entryMetadata[update.fieldIndex].info.type != schemaField::dataType::VECU32) {
+				if (entryMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and
+					entryMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
 					throw std::runtime_error("Remove value only works with vectors");
 				}
 				try {
@@ -440,7 +444,7 @@ std::vector<EntryId> entryDB::searchEntryTitles(const std::string& term) {
 //====================================
 //			Operation Utilities
 //====================================
-void entryDB::setField(Entry& entry, size_t fieldIndex, const recordField& value) {
+void entryDB::setField(Entry& entry, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(entryMetadata.at(fieldIndex).info);
 	try {
 		validateField(entryMetadata[fieldIndex].info, value);
@@ -454,7 +458,7 @@ void entryDB::setField(Entry& entry, size_t fieldIndex, const recordField& value
 		field_ops::setField(entry.*memberPtr, input);
 	}, entryMetadata[fieldIndex].ptr, value);
 }
-void entryDB::addFieldValue(Entry& entry, size_t fieldIndex, const recordField& value) {
+void entryDB::addFieldValue(Entry& entry, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(entryMetadata.at(fieldIndex).info);
 	try {
 		validateField(entryMetadata[fieldIndex].info, value);
@@ -474,7 +478,7 @@ void entryDB::addFieldValue(Entry& entry, size_t fieldIndex, const recordField& 
 		}
 	}, entryMetadata[fieldIndex].ptr, value);
 }
-void entryDB::removeFieldValue(Entry& entry, size_t fieldIndex, const recordField& value) {
+void entryDB::removeFieldValue(Entry& entry, size_t fieldIndex, const RecordField& value) {
 	validation::validateEditPolicy(entryMetadata.at(fieldIndex).info);
 	try {
 		validateField(entryMetadata[fieldIndex].info, value);
@@ -686,14 +690,14 @@ bool entryDB::validateExternal(const groupDB& groups) const {
 //====================================
 //			Utility
 //====================================
-recordField entryDB::getField(EntryId id, size_t fieldIndex) const {
+RecordField entryDB::getField(EntryId id, size_t fieldIndex) const {
 	const auto& index = idMap.find(id);
 	if (index == idMap.end()) {
 		throw std::runtime_error(" Invalid entry id"); // replace with expected
 	} else
 		return getFromEntry(database[index->second],fieldIndex);
 }
-recordField entryDB::getField(EntryId id, std::string_view fieldName) const {
+RecordField entryDB::getField(EntryId id, std::string_view fieldName) const {
 	const auto& index = idMap.find(id);
 	if (index == idMap.end()) {
 		throw std::runtime_error(" Invalid entry id"); // replace with expected
@@ -702,9 +706,9 @@ recordField entryDB::getField(EntryId id, std::string_view fieldName) const {
 		return getFromEntry(database[index->second], fieldIndex);
 	}
 }
-recordField entryDB::getFromEntry(const Entry& entry, const size_t fieldIndex) const {
+RecordField entryDB::getFromEntry(const Entry& entry, const size_t fieldIndex) const {
 	return std::visit([&](auto memberPtr) {
-		return recordField{entry.*memberPtr};
+		return RecordField{entry.*memberPtr};
 	}, entryMetadata[fieldIndex].ptr);
 }
 size_t entryDB::getTableSize(const std::string& title) {

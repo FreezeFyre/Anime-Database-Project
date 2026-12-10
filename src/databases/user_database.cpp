@@ -32,7 +32,7 @@ using namespace anime::schema;
 void userDB::load(const std::filesystem::path& filename) {
 	fileProcessor f;
 	try {
-		f.readFile(filename, *this, fileType::HEADER_DATABASE);
+		f.readFile(filename, *this, FileType::HEADER_DATABASE);
 		constructUserIdMap(userIdMap);
 		constructIdentityIdMap(identityIdMap);
 		passwordMap = constructKeyMap(LoginProvider::PASSWORD);
@@ -48,7 +48,7 @@ void userDB::save(const std::filesystem::path& filename) {
 		throw std::runtime_error("User/identity uniqueness validation failed before save");
 	fileProcessor f;
 	try {
-		f.saveFile(filename, *this, fileType::HEADER_DATABASE);
+		f.saveFile(filename, *this, FileType::HEADER_DATABASE);
 
 		auto now = std::chrono::system_clock::now();
 		std::clog << now << "\t" << "[INFO] User data saved to file. " << "\n ";
@@ -63,8 +63,8 @@ void userDB::save(const std::filesystem::path& filename) {
 //====================================
 //			File Reading
 //====================================
-void userDB::section(const sectionHeader& section) {
-	if (section.type != sectionType::SECTION_DATABASE_RECORDS) {
+void userDB::section(const SectionHeader& section) {
+	if (section.type != SectionType::SECTION_DATABASE_RECORDS) {
 		throw std::runtime_error("Invalid section type for user database: " + std::to_string(static_cast<int>(section.type)));
 		return;
 	}
@@ -78,7 +78,7 @@ void userDB::section(const sectionHeader& section) {
 		throw std::runtime_error("Unknown section title for user database: " + section.title);
 	}
 }
-void userDB::schema(const sectionHeader& section, const schemaData& schema) {
+void userDB::schema(const SectionHeader& section, const SchemaData& schema) {
 	if (section.title == "USER_DATA") {
 		userFieldMap = validateUserSchema(schema);
 	} else if (section.title == "IDENTITY_DATA") {
@@ -87,7 +87,7 @@ void userDB::schema(const sectionHeader& section, const schemaData& schema) {
 		throw std::runtime_error("Unknown section title for user database: " + section.title);
 	}
 }
-void userDB::record(const sectionHeader& section, const recordData& record, const schemaData& schema) {
+void userDB::record(const SectionHeader& section, const RecordData& record, const SchemaData& schema) {
 	using anime::storage::helpers::UnsignedInteger;
 	if (section.title == "USER_DATA") {
 
@@ -174,7 +174,7 @@ void userDB::record(const sectionHeader& section, const recordData& record, cons
 		throw std::runtime_error("Unknown section title for user database: " + section.title);
 	}
 }
-void userDB::table(const sectionHeader& section, const std::string& row) {
+void userDB::table(const SectionHeader& section, const std::string& row) {
 	throw std::runtime_error("User database does not contain lookup table records.");
 }
 
@@ -183,26 +183,26 @@ void userDB::table(const sectionHeader& section, const std::string& row) {
 //====================================
 //			File Writing
 //====================================
-fileHeader userDB::getHeader(fileType type) const {
-	if (type != fileType::HEADER_DATABASE) {
+FileHeader userDB::getHeader(FileType type) const {
+	if (type != FileType::HEADER_DATABASE) {
 		throw std::runtime_error("Invalid file type for user database header.");
 	}
 
-	fileHeader result;
+	FileHeader result;
 	result.type = type;
 	result.sectionCount = 2;
 	return result;
 }
-sectionHeader userDB::getSection(fileType type, size_t index) const {
-	if (type != fileType::HEADER_DATABASE) {
+SectionHeader userDB::getSection(FileType type, size_t index) const {
+	if (type != FileType::HEADER_DATABASE) {
 		throw std::runtime_error("Invalid file type for user database section.");
 	}
 	if (index >= 2) {
 		throw std::runtime_error("Invalid section index for user database.");
 	}
 
-	sectionHeader result;
-	result.type = sectionType::SECTION_DATABASE_RECORDS;
+	SectionHeader result;
+	result.type = SectionType::SECTION_DATABASE_RECORDS;
 	result.hasSchema = true;
 
 	if (index == 0) {
@@ -218,9 +218,9 @@ sectionHeader userDB::getSection(fileType type, size_t index) const {
 
 	return result;
 }
-schemaData userDB::getSchema(fileType type, size_t sectionIndex) const {
-	schemaData result;
-	schemaField buffer;
+SchemaData userDB::getSchema(FileType type, size_t sectionIndex) const {
+	SchemaData result;
+	SchemaField buffer;
 
 	if (sectionIndex == 0) {
 		for (size_t i = 0; i < UserMeta.size(); i++) {
@@ -244,16 +244,16 @@ schemaData userDB::getSchema(fileType type, size_t sectionIndex) const {
 
 	return result;
 }
-recordData userDB::getRecord(fileType type, size_t sectionIndex, size_t recordIndex) const {
-	if (type != fileType::HEADER_DATABASE) {
+RecordData userDB::getRecord(FileType type, size_t sectionIndex, size_t recordIndex) const {
+	if (type != FileType::HEADER_DATABASE) {
 		throw std::runtime_error("Invalid file type for user database record.");
 	}
 
-	recordData result;
+	RecordData result;
 
 	if (sectionIndex == 0) {
 		for (size_t i = 0; i < UserMeta.size(); ++i) {
-			recordField buffer;
+			RecordField buffer;
 
 			buffer = getUserField(users[recordIndex].id, i);
 			result.push_back(buffer);
@@ -261,7 +261,7 @@ recordData userDB::getRecord(fileType type, size_t sectionIndex, size_t recordIn
 	}
 	else if (sectionIndex == 1) {
 		for (size_t i = 0; i < UserIdentityMeta.size(); ++i) {
-			recordField buffer;
+			RecordField buffer;
 
 			buffer = getIdentityField(identities[recordIndex].id, i);
 			result.push_back(buffer);
@@ -273,7 +273,7 @@ recordData userDB::getRecord(fileType type, size_t sectionIndex, size_t recordIn
 
 	return result;
 }
-recordData userDB::getTableRecord(fileType type, size_t sectionIndex, size_t recordIndex) const {
+RecordData userDB::getTableRecord(FileType type, size_t sectionIndex, size_t recordIndex) const {
 	throw std::runtime_error("User database does not contain lookup table records.");
 }
 
@@ -432,18 +432,18 @@ std::unordered_map<std::string, IdentityId> userDB::constructKeyMap(LoginProvide
 //====================================
 //			Validation
 //====================================
-bool userDB::validatePresence(const recordField& field, const FieldInfo& info) const {
+bool userDB::validatePresence(const RecordField& field, const FieldInfo& info) const {
 	if (std::holds_alternative<std::monostate>(field) && info.presence == FIELD_PRESENCE::REQUIRED) {
 		throw std::runtime_error("Missing required data for field \"" + info.name + "\"");
 	}
 	return true;
 }
-std::vector<size_t> userDB::validateUserSchema(const schemaData& schema) const{
+std::vector<size_t> userDB::validateUserSchema(const SchemaData& schema) const{
 	std::vector<size_t> fieldIndices;
 	std::unordered_set<std::string> seen;
 
 	for (size_t i = 0; i < schema.size(); i++) {
-		const schemaField& field = schema[i];
+		const SchemaField& field = schema[i];
 
 		if (!seen.insert(field.name).second) {
 			std::cerr << "Duplicate schema field: \"" << field.name
@@ -494,12 +494,12 @@ std::vector<size_t> userDB::validateUserSchema(const schemaData& schema) const{
 
 	return fieldIndices;
 }
-std::vector<size_t> userDB::validateIdentitySchema(const schemaData& schema) const{
+std::vector<size_t> userDB::validateIdentitySchema(const SchemaData& schema) const{
 	std::vector<size_t> fieldIndices;
 	std::unordered_set<std::string> seen;
 
 	for (size_t i = 0; i < schema.size(); i++) {
-		const schemaField& field = schema[i];
+		const SchemaField& field = schema[i];
 
 		if (!seen.insert(field.name).second) {
 			std::cerr << "Duplicate schema field: \"" << field.name
@@ -592,16 +592,16 @@ bool userDB::validateEmail(const std::string& email) const {
 //====================================
 //			Utilities
 //====================================
-recordField userDB::getUserField(size_t id, size_t fieldIndex) const {
+RecordField userDB::getUserField(size_t id, size_t fieldIndex) const {
 	size_t index = userIdMap.at(id);
 	return getFromUser(users[index], fieldIndex);
 }
-recordField userDB::getIdentityField(size_t id, size_t fieldIndex) const {
+RecordField userDB::getIdentityField(size_t id, size_t fieldIndex) const {
 	size_t index = identityIdMap.at(id);
 	return getFromIdentity(identities[index], fieldIndex);
 }
-recordField userDB::getFromUser(const User& user, const size_t fieldIndex) const {
-	return std::visit([&](auto memberPtr) -> recordField {
+RecordField userDB::getFromUser(const User& user, const size_t fieldIndex) const {
+	return std::visit([&](auto memberPtr) -> RecordField {
 		using MemberType = std::remove_cvref_t<decltype(user.*memberPtr)>;
 		if constexpr (std::is_enum_v<MemberType>) {
 			return static_cast<std::underlying_type_t<MemberType>>(user.*memberPtr);
@@ -609,8 +609,8 @@ recordField userDB::getFromUser(const User& user, const size_t fieldIndex) const
 			return user.*memberPtr;
 	}, UserMeta[fieldIndex].ptr);
 }
-recordField userDB::getFromIdentity(const UserIdentity& identity, const size_t fieldIndex) const {
-	return std::visit([&](auto memberPtr) -> recordField {
+RecordField userDB::getFromIdentity(const UserIdentity& identity, const size_t fieldIndex) const {
+	return std::visit([&](auto memberPtr) -> RecordField {
 		using MemberType = std::remove_cvref_t<decltype(identity.*memberPtr)>;
 		if constexpr (std::is_enum_v<MemberType>) {
 			return static_cast<std::underlying_type_t<MemberType>>(identity.*memberPtr);

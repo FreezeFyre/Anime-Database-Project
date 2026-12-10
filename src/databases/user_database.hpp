@@ -34,17 +34,17 @@ class userDB {
 		void save(const std::filesystem::path& filename);
 
 		// File Reading
-		void section(const sectionHeader& section);
-		void schema(const sectionHeader& section, const schemaData& schema);
-		void record(const sectionHeader& section, const recordData& record, const schemaData& schema);
-		void table(const sectionHeader& section, const std::string& row);
+		void section(const SectionHeader& section);
+		void schema(const SectionHeader& section, const SchemaData& schema);
+		void record(const SectionHeader& section, const RecordData& record, const SchemaData& schema);
+		void table(const SectionHeader& section, const std::string& row);
 
 		// File Writing
-		fileHeader getHeader(fileType type) const;
-		sectionHeader getSection(fileType type, size_t index) const;
-		schemaData getSchema(fileType type, size_t sectionIndex) const;
-		recordData getRecord(fileType type, size_t sectionIndex, size_t recordIndex) const;
-		recordData getTableRecord(fileType type, size_t sectionIndex, size_t recordIndex) const;
+		FileHeader getHeader(FileType type) const;
+		SectionHeader getSection(FileType type, size_t index) const;
+		SchemaData getSchema(FileType type, size_t sectionIndex) const;
+		RecordData getRecord(FileType type, size_t sectionIndex, size_t recordIndex) const;
+		RecordData getTableRecord(FileType type, size_t sectionIndex, size_t recordIndex) const;
 
 
 		// Mutate Operations
@@ -67,19 +67,19 @@ class userDB {
 
 
 		// Validation
-		bool validatePresence(const recordField& field, const FieldInfo& info) const;
-		std::vector<size_t> validateUserSchema(const schemaData& schema) const;
-		std::vector<size_t> validateIdentitySchema(const schemaData& schema) const;
+		bool validatePresence(const RecordField& field, const FieldInfo& info) const;
+		std::vector<size_t> validateUserSchema(const SchemaData& schema) const;
+		std::vector<size_t> validateIdentitySchema(const SchemaData& schema) const;
 	    bool validateUserIds() const;
 	    bool validateIdentityIds() const;
 	    bool validateEmail(const std::string& email) const;
 		void validateIdentity(const UserIdentity& identity) const;
 
 		// Utilities
-		recordField getUserField(size_t id, size_t fieldIndex) const;
-		recordField getIdentityField(size_t id, size_t fieldIndex) const;
-		recordField getFromUser(const User& user, const size_t fieldIndex) const;
-		recordField getFromIdentity(const UserIdentity& identity, const size_t fieldIndex) const;
+		RecordField getUserField(size_t id, size_t fieldIndex) const;
+		RecordField getIdentityField(size_t id, size_t fieldIndex) const;
+		RecordField getFromUser(const User& user, const size_t fieldIndex) const;
+		RecordField getFromIdentity(const UserIdentity& identity, const size_t fieldIndex) const;
 
 	private:
 	    std::filesystem::path savePath;

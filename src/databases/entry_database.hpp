@@ -54,19 +54,19 @@ class entryDB {
 		void resolveMemberships(groupDB& groups); // This should ensure that referenced parent groups exist and then it should attach to its parents
 
 		// File read handlers
-		void section(const sectionHeader& header);
-		void schema(const sectionHeader& section, const schemaData& schema);
-		void record(const sectionHeader& section, const recordData& record, const schemaData& schema);
-		void table(const sectionHeader& section, const std::string& table);
+		void section(const SectionHeader& header);
+		void schema(const SectionHeader& section, const SchemaData& schema);
+		void record(const SectionHeader& section, const RecordData& record, const SchemaData& schema);
+		void table(const SectionHeader& section, const std::string& table);
 
 		// File write sources
-		fileHeader    getHeader      (fileType type);
-		sectionHeader getSection     (fileType type, size_t sectionIndex);
-		sectionHeader getSection     ();
-		schemaData    getSchema      (fileType type, size_t sectionIndex);
-		schemaData    getSchema      ();
-		recordData    getRecord      (fileType type, size_t sectionIndex, size_t recordIndex);
-		recordData    getTableRecord (fileType type, size_t sectionIndex, size_t rowIndex);
+		FileHeader    getHeader      (FileType type);
+		SectionHeader getSection     (FileType type, size_t sectionIndex);
+		SectionHeader getSection     ();
+		SchemaData    getSchema      (FileType type, size_t sectionIndex);
+		SchemaData    getSchema      ();
+		RecordData    getRecord      (FileType type, size_t sectionIndex, size_t recordIndex);
+		RecordData    getTableRecord (FileType type, size_t sectionIndex, size_t rowIndex);
 		EntryId       getId          (size_t index) const {
 			return static_cast<EntryId>(database[index].id);
 		}
@@ -86,9 +86,9 @@ class entryDB {
 		std::vector<EntryId> searchEntryTitles (const std::string& term);
 
 		// Operation Utilities
-		void setField(Entry& entry, size_t fieldIndex, const recordField& value);
-		void addFieldValue(Entry& entry, size_t fieldIndex, const recordField& value);
-		void removeFieldValue(Entry& entry, size_t fieldIndex, const recordField& value);
+		void setField(Entry& entry, size_t fieldIndex, const RecordField& value);
+		void addFieldValue(Entry& entry, size_t fieldIndex, const RecordField& value);
+		void removeFieldValue(Entry& entry, size_t fieldIndex, const RecordField& value);
 		void clearField(Entry& entry, size_t fieldIndex);
 		std::string normalizeString(const std::string& string);
 		std::vector<size_t> idToIndex(std::vector<EntryId> ids);
@@ -123,9 +123,9 @@ class entryDB {
 			return entryMetadata[fieldIndex].info;
 		}
 		size_t getSize() const { return database.size(); }
-		recordField getField(EntryId id, size_t fieldIndex) const;
-		recordField getField(EntryId id, std::string_view fieldName) const;
-		recordField getFromEntry(const Entry& entry, const size_t fieldIndex) const;
+		RecordField getField(EntryId id, size_t fieldIndex) const;
+		RecordField getField(EntryId id, std::string_view fieldName) const;
+		RecordField getFromEntry(const Entry& entry, const size_t fieldIndex) const;
 		size_t getFieldCount() const { return entryMetadata.size(); }
 		size_t getTableSize(const std::string& title);
 
