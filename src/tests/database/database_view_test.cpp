@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
@@ -160,7 +161,44 @@ namespace anime::tests::database::view {
 		void runCase(std::string_view name) {
 			Fixture fixture;
 			auto& view = fixture.view;
-			if (name == "construct") {
+			if (name == "rank_append") {
+				Numeric<std::uint32_t> ranks(true);
+				ranks.data = {0, 1, 2, 2, 4};
+				ranks.validity = std::vector<bool>{true, true, false, true, true};
+				step("view.append_rank(column={data:[0,1,2,2,4],validity:[1,1,0,1,1]},value=u8{2})");
+				view.append_rank(ranks, std::uint8_t{2});
+				expect(ranks.data, std::vector<std::uint32_t>{0, 1, 2, 3, 5, 2}, "Rank shift preserves null data and lower ranks");
+				expect(*ranks.validity, std::vector<bool>{true, true, false, true, true, true}, "Rank append preserves existing validity");
+				expect(ranks[0].read().has_value(), true, "Zero rank remains present");
+				expect(ranks[2].read().has_value(), false, "Null rank remains null");
+			} else if (name == "rank_overflow") {
+				Numeric<std::uint32_t> ranks;
+				ranks.data = {(std::numeric_limits<std::uint32_t>::max)()};
+				step("view.append_rank(column={data:[UINT32_MAX]},value=u32{1}); expected overflow rejection");
+				expectRejected([&] { view.append_rank(ranks, std::uint32_t{1}); });
+				expect(ranks.data.size(), size_t{1}, "Overflow must not append another rank");
+				expect(ranks.data[0], (std::numeric_limits<std::uint32_t>::max)(), "Overflow must not wrap maximum rank");
+			} else if (name == "rank_input_overflow") {
+				Numeric<std::uint32_t> ranks;
+				ranks.data = {1, 2};
+				const auto input = std::uint64_t{(std::numeric_limits<std::uint32_t>::max)()} + 1;
+				step("view.append_rank(column={data:[1,2]},value=u64{4294967296}); expected narrowing rejection");
+				expectRejected([&] { view.append_rank(ranks, input); });
+				expect(ranks.data, std::vector<std::uint32_t>{1, 2}, "Oversized input rejected before rank mutation");
+			} else if (name == "scalar_uniqueness") {
+				Scalar<std::uint32_t> values(true);
+				values.data = {0, 5, 5};
+				values.validity = std::vector<bool>{true, false, true};
+				using anime::schema::UNIQUENESS;
+				step("valudateUniqueness(column={data:[0,5,5],validity:[1,0,1]},value=5,policy=ALL_VALUES)");
+				expect(validation::valudateUniqueness(values, std::uint32_t{5}, UNIQUENESS::ALL_VALUES), false, "Valid duplicate rejected");
+				step("valudateUniqueness(same column,value=5,policy=ALL_VALUES,excludedRow=2)");
+				expect(validation::valudateUniqueness(values, std::uint32_t{5}, UNIQUENESS::ALL_VALUES, size_t{2}), true, "Null and excluded rows do not conflict");
+				step("valudateUniqueness(same column,value=0,policy=NON_ZERO)");
+				expect(validation::valudateUniqueness(values, std::uint32_t{0}, UNIQUENESS::NON_ZERO), true, "NON_ZERO allows repeated zero");
+				step("valudateUniqueness(same column,value=0,policy=ALL_VALUES)");
+				expect(validation::valudateUniqueness(values, std::uint32_t{0}, UNIQUENESS::ALL_VALUES), false, "ALL_VALUES includes present zero");
+			} else if (name == "construct") {
 				step("DatabaseView(state={rowCount:2,nextId:41,idMap:{7:0,19:1}}, entryMetadata)");
 				View bound(fixture.state, entryMetadata);
 				expect(fixture.state.rowCount, size_t{2}, "Binding preserves row count");

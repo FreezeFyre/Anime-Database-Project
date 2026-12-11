@@ -82,7 +82,7 @@ class fileProcessor {
 
 		FileHeader readHeader(std::string& line);
 		SectionHeader readSection(const std::string& line);
-		SchemaField::dataType readDataType(std::string& dataField);
+		SchemaField::DataType readDataType(std::string& dataField);
 		SchemaField::FilterMode readFilterMode(std::string& filterField);
 		SchemaData readSchema(std::string& line, const int& fieldCount);
 	
@@ -139,7 +139,7 @@ class fileProcessor {
 
 			return vector;
 		}
-		RecordField parseField(SchemaField::dataType type, std::optional<std::string_view> string);
+		RecordField parseField(SchemaField::DataType type, std::optional<std::string_view> string);
 
 		RecordData readRecord(SchemaData& schema, std::string& line);
 
@@ -173,7 +173,7 @@ class fileProcessor {
 
 		std::string printRecord(const RecordData& record, const SchemaData& schema);
 		std::string printTableRow(const std::string& row);
-		std::string schemaDataType(const SchemaField::dataType& type);
+		std::string schemaDataType(const SchemaField::DataType& type);
 		std::string schemaFilterMode(const SchemaField::FilterMode& mode);
 
 };

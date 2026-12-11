@@ -30,7 +30,7 @@ endforeach()
 
 # All families use one executable; labels support CTest filtering.
 set(COLUMNAR_SCALAR_SCENARIOS
-	construct empty reserve read index_read index_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
+	construct empty reserve read index_read index_write iterator_read iterator_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
 	erase_first_row erase_middle_row erase_last_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
 	erase_row_range erase_empty_row_range erase_full_row_range

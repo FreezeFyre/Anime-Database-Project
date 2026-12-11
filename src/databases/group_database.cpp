@@ -262,7 +262,7 @@ std::vector<GroupId> groupDB::updateGroups(const std::vector<GroupUpdate>& updat
 				break;
 			}
 			case UPDATE_OPERATION::ADD_VALUE: {
-				if (groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
+				if (groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU32) {
 					throw std::runtime_error("Add value only works with vectors");
 				}
 				try {
@@ -275,7 +275,7 @@ std::vector<GroupId> groupDB::updateGroups(const std::vector<GroupUpdate>& updat
 				break;
 			}
 			case UPDATE_OPERATION::REMOVE_VALUE: {
-				if (groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::dataType::VECU32) {
+				if (groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU8 and groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU16 and groupMetadata[update.fieldIndex].info.type != SchemaField::DataType::VECU32) {
 					throw std::runtime_error("Remove value only works with vectors");
 				}
 				try {

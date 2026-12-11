@@ -153,11 +153,9 @@ namespace anime::storage::columnar {
 		}
 		return true;
 	}
-	template <typename T> T Scalar<T>::row_value(size_t rowIndex) {
-		if (validity) {
-			return (*validity)[rowIndex] ? data[rowIndex] : T{};
-		}
-		return data[rowIndex];
+	template <typename T>
+	std::optional<T> Scalar<T>::row_value(size_t rowIndex) const {
+		return (*this)[rowIndex];
 	}
 	template <typename T> size_t Scalar<T>::row_count() const{
 		return data.size();

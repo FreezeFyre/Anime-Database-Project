@@ -97,8 +97,8 @@ SectionHeader fileProcessor::readSection(const std::string& line) {
 }
 
 // Need to add in bounds/type verification
-SchemaField::dataType fileProcessor::readDataType(std::string& dataField) {
-	return static_cast<SchemaField::dataType>(std::stoi(dataField));
+SchemaField::DataType fileProcessor::readDataType(std::string& dataField) {
+	return static_cast<SchemaField::DataType>(std::stoi(dataField));
 }
 SchemaField::FilterMode fileProcessor::readFilterMode(std::string& filterField) {
 	return static_cast<SchemaField::FilterMode>(std::stoi(filterField));
@@ -154,20 +154,20 @@ SchemaData fileProcessor::readSchema(std::string& line, const int& fieldCount) {
 
 	return schema;
 }
-RecordField fileProcessor::parseField(SchemaField::dataType type, std::optional<std::string_view> string) {
+RecordField fileProcessor::parseField(SchemaField::DataType type, std::optional<std::string_view> string) {
 	if (string == std::nullopt) {
 		return std::monostate{};
 	} else if (string.value().empty()) {
 		// Empty numeric/vector fields represent missing optional values. Keep
 		// empty text as text; database handlers enforce required-field presence.
-		if (type == SchemaField::dataType::STR) {
+		if (type == SchemaField::DataType::STR) {
 			return std::string{};
 		}
 		return std::monostate{};
 	}
 
 	switch (type) {
-		case SchemaField::dataType::BOOL: {
+		case SchemaField::DataType::BOOL: {
 			if (string.value() == "1") {
 				return true;
 			} else if (string.value() == "0") {
@@ -176,31 +176,31 @@ RecordField fileProcessor::parseField(SchemaField::dataType type, std::optional<
 				throw std::runtime_error("Parseing a bool requires a value of 0 or 1 got: " + std::string(string.value()));
 			}
 		}
-		case SchemaField::dataType::STR: {
+		case SchemaField::DataType::STR: {
 			return std::string(string.value());
 		}
-		case SchemaField::dataType::U8: {
+		case SchemaField::DataType::U8: {
 			return RecordField{parseUnsigned<std::uint8_t>(string.value())};
 		}
-		case SchemaField::dataType::U16: {
+		case SchemaField::DataType::U16: {
 			return RecordField{parseUnsigned<std::uint16_t>(string.value())};
 		}
-		case SchemaField::dataType::U32: {
+		case SchemaField::DataType::U32: {
 			return RecordField{parseUnsigned<std::uint32_t>(string.value())};
 		}
-		case SchemaField::dataType::U64: {
+		case SchemaField::DataType::U64: {
 			return RecordField{parseUnsigned<std::uint64_t>(string.value())};
 		}
-		case SchemaField::dataType::VECU8: {
+		case SchemaField::DataType::VECU8: {
 			return RecordField{parseVector<std::vector<std::uint8_t>>(string.value())};
 		}
-		case SchemaField::dataType::VECU16: {
+		case SchemaField::DataType::VECU16: {
 			return RecordField{parseVector<std::vector<std::uint16_t>>(string.value())};
 		}
-		case SchemaField::dataType::VECU32: {
+		case SchemaField::DataType::VECU32: {
 			return RecordField{parseVector<std::vector<std::uint32_t>>(string.value())};
 		}
-		case SchemaField::dataType::VECU64: {
+		case SchemaField::DataType::VECU64: {
 			return RecordField{parseVector<std::vector<std::uint64_t>>(string.value())};
 		}
 		default:
@@ -319,7 +319,7 @@ std::string fileProcessor::printRecord(const RecordData& record, const SchemaDat
 std::string fileProcessor::printTableRow(const std::string& row) {
 	return "{\"" + row + "\"}";
 }
-std::string fileProcessor::schemaDataType(const SchemaField::dataType& type) {
+std::string fileProcessor::schemaDataType(const SchemaField::DataType& type) {
 	return std::to_string(static_cast<uint8_t>(type));
 }
 std::string fileProcessor::schemaFilterMode(const SchemaField::FilterMode& mode) {

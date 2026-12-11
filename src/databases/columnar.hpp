@@ -7,6 +7,7 @@
 #include <span>
 #include <variant>
 #include <vector>
+#include <iterator>
 
 #include "schema/field.hpp"
 
@@ -34,6 +35,74 @@ using anime::schema::FieldInfo;
 			return row_values(index);
 		}
 
+		struct Iterator {
+			using value_type = std::span<T>;
+			using difference_type = std::ptrdiff_t;
+			using iterator_concept = std::input_iterator_tag;
+
+			Vector* reference = nullptr;
+			size_t index = 0;
+			Iterator() = default;
+			Iterator(Vector& reference, size_t index) : reference(&reference), index(index) {}
+
+			Iterator& operator++() {
+				index++;
+				return *this;
+			}
+			Iterator operator++(int) {
+				Iterator temp = *this;
+				++(*this);
+				return temp;
+			}
+			bool operator==(const Iterator& other) const {
+				return index == other.index && reference == other.reference;
+			}
+
+			std::span<T> operator*() const {
+				size_t start = reference->offsets[index], end = reference->offsets[index + 1];
+				return std::span<T>(reference->data.begin() + start, reference->data.begin() + end);
+			}
+		};
+		Iterator begin() {
+			return Iterator{*this,0};
+		}
+		Iterator end() {
+			return Iterator{*this, offsets.size()-1};
+		}
+		struct ConstIterator {
+			using value_type = std::span<const T>;
+			using difference_type = std::ptrdiff_t;
+			using iterator_concept = std::input_iterator_tag;
+
+			const Vector* reference = nullptr;
+			size_t index = 0;
+			ConstIterator() = default;
+			ConstIterator(const Vector& reference, size_t index) : reference(&reference), index(index) {}
+
+			ConstIterator& operator++() {
+				index++;
+				return *this;
+			}
+			ConstIterator operator++(int) {
+				ConstIterator temp = *this;
+				++(*this);
+				return temp;
+			}
+			bool operator==(const ConstIterator& other) const {
+				return index == other.index && reference == other.reference;
+			}
+
+			std::span<const T> operator*() const {
+				return reference->row_values(index);
+			}
+		};
+		ConstIterator begin() const {
+			return ConstIterator{*this, 0};
+		}
+		ConstIterator end() const {
+			return ConstIterator{*this, offsets.size() - 1};
+		}
+
 		std::span<const T> row_values(size_t rowIndex) const;
 		size_t row_count();
 
@@ -57,6 +126,8 @@ using anime::schema::FieldInfo;
 		void remove_value(size_t rowIndex, const T& value);
 		void remove_values(size_t rowIndex, std::span<const T> values);
 	};
+	static_assert(std::ranges::input_range<Vector<std::uint32_t>>);
+	static_assert(std::ranges::input_range<const Vector<std::uint32_t>>);
 
 	template <typename T> struct Scalar{
 		explicit Scalar(bool nullable = false) {
@@ -81,32 +152,109 @@ using anime::schema::FieldInfo;
 				return *this;
 			}
 			Proxy& operator=(const Proxy& source) {
-				const bool sourceValid = !source.reference.validity || (*source.reference.validity)[source.index];
-				if (!sourceValid) {
-					if (!reference.validity) {
-						throw std::invalid_argument("Cannot assign a null row to a nonnullable column.");
-					}
-					(*reference.validity)[index] = false;
-					return *this;
+				const auto value = source.read();
+				if (value) {
+					return *this = *value;
 				}
-
-				return (*this = source.reference.data[source.index]);
+				if (!reference.validity) {
+					throw std::invalid_argument("Cannot assign a null row to a nonnullable column.");
+				}
+				reference.set_null(index);
+				return *this;
 			}
-			operator T() const {
+			std::optional<T> read() const {
 				return static_cast<const Scalar&>(reference)[index];
+			}
+			bool has_value() const {
+				return reference.is_valid(index);
 			}
 		}; public:
 		Proxy operator[](size_t index) {
 			return Proxy{*this, index};
 		}
-		T operator[](size_t index) const {
-			return (!validity || (*validity)[index]) ? data[index] : T{};
+		std::optional<T> operator[](size_t index) const {
+			if (!is_valid(index)) {
+				return std::nullopt;
+			}
+			return static_cast<T>(data[index]);
 		}
+
+		struct Iterator {
+			using value_type = Proxy;
+			using difference_type = std::ptrdiff_t;
+			using iterator_concept = std::input_iterator_tag;
+
+			Scalar* reference = nullptr;
+			size_t index = 0;
+			Iterator() = default;
+			Iterator(Scalar& reference, size_t index) : reference(&reference), index(index) {}
+
+			Iterator& operator++() {
+				index++;
+				return *this;
+			}
+			Iterator operator++(int) {
+				Iterator temp = *this;
+				++(*this);
+				return temp;
+			}
+			bool operator==(const Iterator& other) const {
+				return index == other.index && reference == other.reference;
+			}
+
+			Proxy operator*() const {
+				return Proxy{*reference, index};
+			}
+		};
+		Iterator begin() {
+			return Iterator{*this, 0};
+		}
+		Iterator end() {
+			return Iterator{*this, data.size()};
+		}
+		struct ConstIterator {
+			using value_type = std::optional<T>;
+			using difference_type = std::ptrdiff_t;
+			using iterator_concept = std::input_iterator_tag;
+
+			const Scalar* reference = nullptr;
+			size_t index = 0;
+			ConstIterator() = default;
+			ConstIterator(const Scalar& reference, size_t index) : reference(&reference), index(index) {}
+
+			ConstIterator& operator++() {
+				index++;
+				return *this;
+			}
+			ConstIterator operator++(int) {
+				ConstIterator temp = *this;
+				++(*this);
+				return temp;
+			}
+			bool operator==(const ConstIterator& other) const {
+				return index == other.index && reference == other.reference;
+			}
+
+			std::optional<T> operator*() const {
+				return (*reference)[index];
+			}
+		};
+		ConstIterator begin() const {
+			return ConstIterator{*this, 0};
+		}
+		ConstIterator end() const {
+			return ConstIterator{*this, data.size()};
+		}
+
+
+
+
+
 
 		bool is_nullable() const;
 		bool is_valid(size_t rowIndex) const;
 
-		T row_value(size_t rowIndex);
+		std::optional<T> row_value(size_t rowIndex) const;
 		size_t row_count() const;
 
 		void reserve_rows(size_t capacity);

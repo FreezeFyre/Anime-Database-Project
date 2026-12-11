@@ -115,15 +115,15 @@ void responseFixturesAndCreateRoundTrip() {
 }
 
 void schemaCompatibility() {
-	SchemaData required{{"title", SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE},
-		                {"id", SchemaField::dataType::U32, SchemaField::FilterMode::FM_NONE},
-		                {"rank", SchemaField::dataType::U32, SchemaField::FilterMode::FM_RMV},
-		                {"ip_group", SchemaField::dataType::U32, SchemaField::FilterMode::FM_MULTI_VALUE}};
+	SchemaData required{{"title", SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE},
+		                {"id", SchemaField::DataType::U32, SchemaField::FilterMode::FM_NONE},
+		                {"rank", SchemaField::DataType::U32, SchemaField::FilterMode::FM_RMV},
+		                {"ip_group", SchemaField::DataType::U32, SchemaField::FilterMode::FM_MULTI_VALUE}};
 	assert((validateEntrySchema(required) == std::vector<size_t>{2, 0, 1, 14}));
 	auto duplicate = required;
 	duplicate.push_back(required[0]);
 	expectError([&]{validateEntrySchema(duplicate);},"Duplicate schema field: title");
-	auto wrong=required; wrong[0].type=SchemaField::dataType::U8;
+	auto wrong=required; wrong[0].type=SchemaField::DataType::U8;
 	expectError([&]{validateEntrySchema(wrong);},"Schema field has incorrect data type: title");
 	auto unknown=required; unknown[0].name="missing";
 	expectError([&]{validateEntrySchema(unknown);},"Schema field not found in EntryMeta: missing");

@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <format>
+#include <limits>
 #include <variant>
 
 #include <domain/types.hpp>
@@ -154,10 +155,19 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	Id DatabaseView<Id, Row, Metadata, External>::getId(size_t index) const {
-		assert(index < _state.rowCount);
-		auto& columnIndex = _fieldNames.at("id");
-		const auto* column = std::get_if<Numeric<Id>>(&_state.columns[columnIndex]);
-		return (*column)[index];
+		if (index >= _state.rowCount) {
+			throw std::out_of_range("Row index is out of range when reading an ID.");
+		}
+		const auto columnIndex = _fieldNames.at("id");
+		const auto* column = std::get_if<Numeric<Id>>(&_state.columns.at(columnIndex));
+		if (!column || index >= column->row_count()) {
+			throw std::runtime_error("Invalid ID column type or row count.");
+		}
+		const auto value = (*column)[index];
+		if (!value) {
+			throw std::runtime_error("Stored ID must not be null.");
+		}
+		return *value;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	size_t DatabaseView<Id, Row, Metadata, External>::getFieldIndex(std::string_view fieldName) const {
@@ -269,17 +279,20 @@ namespace anime::storage {
 	template <typename Id, typename Row, typename Metadata, typename External>
 	template <UnsignedInteger U>
 	void DatabaseView<Id, Row, Metadata, External>::append_rank(Numeric<std::uint32_t>& column, U value) {
-		if (value > 0) {
+		const auto rank = anime::storage::helpers::checkedConvert<std::uint32_t>(value);
+		if (rank > 0) {
 			for (size_t i = 0; i < column.row_count(); i++) {
-				if (!column.is_valid(i)) {
+				const auto current = column[i].read();
+				if (!current || *current < rank) {
 					continue;
 				}
-				if (column[i] >= value) {
-					column[i] = column[i] + 1;
+				if (*current == (std::numeric_limits<std::uint32_t>::max)()) {
+					throw std::overflow_error("Cannot shift a rank beyond uint32_t maximum.");
 				}
+				column[i] = *current + std::uint32_t{1};
 			}
 		}
-		column.append_row(value);
+		column.append_row(rank);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	template <typename T, typename U>

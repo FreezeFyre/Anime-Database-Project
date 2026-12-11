@@ -67,10 +67,10 @@ struct UserField {
 };
 
 inline const std::array<UserField, 4> UserMeta = { {
-	{{"id",            SchemaField::dataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &User::id          },
-	{{"display_name",  SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::EDITABLE}, &User::displayName },
-	{{"role",          SchemaField::dataType::U8,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &User::role        },
-	{{"disabled",      SchemaField::dataType::BOOL,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &User::disabled    }
+	{{"id",            SchemaField::DataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &User::id          },
+	{{"display_name",  SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::EDITABLE}, &User::displayName },
+	{{"role",          SchemaField::DataType::U8,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &User::role        },
+	{{"disabled",      SchemaField::DataType::BOOL,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &User::disabled    }
 } };
 
 inline const std::unordered_map<std::string, size_t> userNameMap = [] {
@@ -85,14 +85,14 @@ struct IdentityField {
 	UserIdentityMemPtr ptr;
 };
 inline const std::array<IdentityField, 8> UserIdentityMeta = {
-	{{{"id",               SchemaField::dataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::id             },
-	 {{"user_id",          SchemaField::dataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::userId         },
-	 {{"provider",         SchemaField::dataType::U8,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::provider       },
-	 {{"login_key",        SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::loginKey       },
-	 {{"email",            SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NON_ZERO, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::email          },
-	 {{"provider_user_id", SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NON_ZERO, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::providerUserId },
-	 {{"password_hash",    SchemaField::dataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::passwordHash   },
-	 {{"disabled",         SchemaField::dataType::BOOL,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::disabled       }
+	{{{"id",               SchemaField::DataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::id             },
+	 {{"user_id",          SchemaField::DataType::U32, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::userId         },
+	 {{"provider",         SchemaField::DataType::U8,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::provider       },
+	 {{"login_key",        SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::ALL_VALUES, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::loginKey       },
+	 {{"email",            SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NON_ZERO, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::email          },
+	 {{"provider_user_id", SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NON_ZERO, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::providerUserId },
+	 {{"password_hash",    SchemaField::DataType::STR, SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::passwordHash   },
+	 {{"disabled",         SchemaField::DataType::BOOL,  SchemaField::FilterMode::FM_NONE, FIELD_PRESENCE::REQUIRED,       VALUE_REFERENCE_TYPE::NONE, std::nullopt, "", UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &UserIdentity::disabled       }
 	}};
 inline const std::unordered_map<std::string, size_t> identityNameMap = [] {
 	std::unordered_map<std::string, size_t> result;

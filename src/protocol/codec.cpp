@@ -75,7 +75,7 @@ SchemaData BaseWSC::readSchema(ByteReader& reader) {
 
 	for (size_t i = 0; i < fieldCount; i++) {
 		buffer.name = reader.read<std::string>();
-		buffer.type = static_cast<SchemaField::dataType>(reader.read<std::uint8_t>());
+		buffer.type = static_cast<SchemaField::DataType>(reader.read<std::uint8_t>());
 		buffer.mode = static_cast<SchemaField::FilterMode>(reader.read<std::uint8_t>());
 		result.push_back(buffer);
 	}

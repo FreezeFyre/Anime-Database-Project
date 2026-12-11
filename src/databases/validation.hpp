@@ -233,30 +233,29 @@ namespace anime::storage::validation {
 	template <typename T>
 	bool valudateUniqueness(const Scalar<T>& column, const T& value, UNIQUENESS policy, std::optional<size_t> excludedRow = std::nullopt) {
 		switch (policy) {
-			case UNIQUENESS::NONE: {
+			case UNIQUENESS::NONE:
 				return true;
-			}
-			case UNIQUENESS::NON_ZERO: {
-				for (size_t i = 0; i > column.row_count(); i++) {
-					if (column[i] == 0 || value == 0) {
-						continue;
-					} else if (column[i] == value) {
-						return false;
-					}
+			case UNIQUENESS::NON_ZERO:
+				if (value == T{}) {
+					return true;
 				}
-				return true;
-			}
-			case UNIQUENESS::ALL_VALUES: {
-				for (size_t i = 0; i > column.row_count(); i++) {
-					if (column[i] == value) {
-						return false;
-					}
-				}
-				return true;
-			}
+				break;
+			case UNIQUENESS::ALL_VALUES:
+				break;
 			default:
-				throw std::runtime_error(" Invalid Uniqueness type. ");
+				throw std::runtime_error("Invalid uniqueness type.");
 		}
+		for (size_t i = 0; i < column.row_count(); ++i) {
+			if (excludedRow && i == *excludedRow) {
+				continue;
+			}
+			const auto current = column[i];
+			// Null rows have no scalar value to conflict with this nonnull candidate.
+			if (current && *current == value) {
+				return false;
+			}
+		}
+		return true;
 	}
 	template <typename T>
 	bool valudateUniqueness(const Vector<T>& column, const T& value, UNIQUENESS policy, std::optional<size_t> excludedRow = std::nullopt) {
@@ -306,25 +305,25 @@ namespace anime::storage::validation {
 	    requires(!std::same_as<T, bool>)
 	void validateVectorElement(const FieldInfo& fieldInfo, const T& value) {
 		switch (fieldInfo.type) {
-			case SchemaField::dataType::VECU8: {
+			case SchemaField::DataType::VECU8: {
 				if (!std::in_range<std::uint8_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint8_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::VECU16: {
+			case SchemaField::DataType::VECU16: {
 				if (!std::in_range<std::uint16_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint16_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::VECU32: {
+			case SchemaField::DataType::VECU32: {
 				if (!std::in_range<std::uint32_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint32_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::VECU64: {
+			case SchemaField::DataType::VECU64: {
 				if (!std::in_range<std::uint64_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint64_t>::max()) + ", Got:" + std::to_string(value));
 				}
@@ -338,31 +337,31 @@ namespace anime::storage::validation {
 	template <std::unsigned_integral T>
 	    requires(!std::same_as<T, bool>)
 	void validateField(const FieldInfo& fieldInfo, const T& value) {
-		if (fieldInfo.type == SchemaField::dataType::VECU8 || fieldInfo.type == SchemaField::dataType::VECU16 ||
-		    fieldInfo.type == SchemaField::dataType::VECU32 || fieldInfo.type == SchemaField::dataType::VECU64) {
+		if (fieldInfo.type == SchemaField::DataType::VECU8 || fieldInfo.type == SchemaField::DataType::VECU16 ||
+		    fieldInfo.type == SchemaField::DataType::VECU32 || fieldInfo.type == SchemaField::DataType::VECU64) {
 			validateVectorElement(fieldInfo, value);
 			return;
 		}
 		switch (fieldInfo.type) {
-			case SchemaField::dataType::U8: {
+			case SchemaField::DataType::U8: {
 				if (!std::in_range<std::uint8_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint8_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::U16: {
+			case SchemaField::DataType::U16: {
 				if (!std::in_range<std::uint16_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint16_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::U32: {
+			case SchemaField::DataType::U32: {
 				if (!std::in_range<std::uint32_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint32_t>::max()) + ", Got:" + std::to_string(value));
 				}
 				break;
 			}
-			case SchemaField::dataType::U64: {
+			case SchemaField::DataType::U64: {
 				if (!std::in_range<std::uint64_t>(value)) {
 					throw std::runtime_error(" Value to large for field, max value is: " + std::to_string(std::numeric_limits<std::uint64_t>::max()) + ", Got:" + std::to_string(value));
 				}
@@ -411,12 +410,12 @@ namespace anime::storage::validation {
 		}
 	}
 	inline void validateField(const FieldInfo& fieldInfo, bool value) {
-		if (fieldInfo.type != SchemaField::dataType::BOOL) {
+		if (fieldInfo.type != SchemaField::DataType::BOOL) {
 			throw std::runtime_error(" Field does not expect a boolean value. ");
 		}
 	}
 	inline void validateField(const FieldInfo& fieldInfo, const std::string& value) {
-		if (fieldInfo.type != SchemaField::dataType::STR) {
+		if (fieldInfo.type != SchemaField::DataType::STR) {
 			throw std::runtime_error(" Field does not expect a string value. ");
 		}
 	}

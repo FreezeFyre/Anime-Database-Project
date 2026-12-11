@@ -19,7 +19,7 @@ set(DATABASE_VIEW_SCENARIOS
 	schema_record_import schema_reordered_import schema_invalid_rejected
 	validate_ids validate_ranks validate_titles validate_ranges validate_references validate_external
 	validate_ids_duplicate validate_ranks_duplicate validate_titles_duplicate validate_ranges_outside
-	save_reload load_missing save_failure
+	save_reload load_missing save_failure rank_append rank_overflow rank_input_overflow scalar_uniqueness
 )
 foreach(scenario IN LISTS DATABASE_VIEW_SCENARIOS)
 	set(test_name anime.tests.database.view.entry.${scenario})

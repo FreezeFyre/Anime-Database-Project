@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstdint>
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -30,7 +32,12 @@ namespace anime::tests::columnar {
 		}
 		template <typename T>
 		void printValue(std::ostream& out, const T& value) {
-			if constexpr (std::is_arithmetic_v<T>)
+			if constexpr (requires { value.has_value(); *value; }) {
+				if (value)
+					printValue(out, *value);
+				else
+					out << "nullopt";
+			} else if constexpr (std::is_arithmetic_v<T>)
 				out << +value;
 			else {
 				out << '{';
@@ -109,8 +116,11 @@ namespace anime::tests::columnar {
 			        "Row count: expected " + std::to_string(expected.size()) + ", got " + std::to_string(actualCount));
 		}
 		template <typename Column>
-		void runCase(std::string_view scenario, bool nullable, storage::SchemaField::dataType fieldType) {
+		void runCase(std::string_view scenario, bool nullable, storage::SchemaField::DataType fieldType) {
 			using T = Value<Column>;
+			static_assert(std::same_as<decltype(std::declval<const Column&>()[size_t{}]), std::optional<T>>);
+			static_assert(std::same_as<decltype(std::declval<const Column&>().row_value(size_t{})), std::optional<T>>);
+			static_assert(std::same_as<decltype(std::declval<Column&>()[size_t{}].read()), std::optional<T>>);
 			if (scenario == "construct") {
 				schema::FieldInfo field{.name = "factory_scalar", .type = fieldType};
 				require(!field.nullability, "FieldInfo must default to nonnullable storage");
@@ -171,25 +181,73 @@ namespace anime::tests::columnar {
 			} else if (scenario == "read" || scenario == "index_read") {
 				const Column& readOnly = column;
 				for (size_t i = 0; i < expected.size(); ++i) {
-					const T wanted = validity && !(*validity)[i] ? T{} : T(expected[i]);
-					T actual{};
+					const std::optional<T> wanted = validity && !(*validity)[i]
+					                                    ? std::nullopt
+					                                    : std::optional<T>{T(expected[i])};
+					std::optional<T> actual;
 					if (scenario == "index_read") {
-						step("mutable column[" + std::to_string(i) + "]; expected=" + formatValue(wanted));
-						actual = column[i];
-						require(actual == wanted, "Mutable operator[]: expected " + formatValue(wanted) +
+						step("mutable column[" + std::to_string(i) + "].read(); expected=" + formatValue(wanted));
+						actual = column[i].read();
+						require(actual == wanted, "Mutable proxy read: expected " + formatValue(wanted) +
 						                              ", got " + formatValue(actual));
+						require(column[i].has_value() == wanted.has_value(), "Proxy presence disagrees with stored validity");
 						step("const column[" + std::to_string(i) + "]; expected=" + formatValue(wanted));
 						actual = readOnly[i];
-					} else if constexpr (requires { column.row_value(i); }) {
-						step("column.row_value(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
-						actual = column.row_value(i);
 					} else {
-						step("column.row_values(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
-						actual = column.row_values(i);
+						step("const column.row_value(rowIndex=" + std::to_string(i) + "); expected=" + formatValue(wanted));
+						actual = readOnly.row_value(i);
 					}
 					require(actual == wanted, "Row " + std::to_string(i) + ": expected " + formatValue(wanted) +
 					                              ", got " + formatValue(actual));
 				}
+			} else if (scenario == "iterator_read") {
+				static_assert(std::ranges::input_range<Column>);
+				static_assert(std::ranges::input_range<const Column>);
+				Column empty;
+				step("empty.begin() == empty.end(); const empty.begin() == const empty.end();");
+				require(empty.begin() == empty.end(), "Empty mutable range must have no rows");
+				require(std::as_const(empty).begin() == std::as_const(empty).end(), "Empty const range must have no rows");
+				size_t visited = 0;
+				step("std::views::enumerate(const column); [null rows remain present as nullopt]");
+				for (auto&& [index, actual] : std::views::enumerate(std::as_const(column))) {
+					require(static_cast<size_t>(index) == visited, "Const enumeration index mismatch");
+					require(visited < expected.size(), "Const iteration produced extra rows");
+					const std::optional<T> wanted = validity && !(*validity)[visited]
+					                                    ? std::nullopt
+					                                    : std::optional<T>{T(expected[visited])};
+					require(actual == wanted, "Const iterated row " + std::to_string(visited) + ": expected " +
+					                              formatValue(wanted) + ", got " + formatValue(actual));
+					++visited;
+				}
+				require(visited == expected.size(), "Const iteration omitted rows");
+				visited = 0;
+				step("std::views::enumerate(mutable column); proxy.read(); proxy.has_value();");
+				for (auto&& [index, proxy] : std::views::enumerate(column)) {
+					require(static_cast<size_t>(index) == visited, "Mutable enumeration index mismatch");
+					require(visited < expected.size(), "Mutable iteration produced extra rows");
+					const std::optional<T> wanted = validity && !(*validity)[visited]
+					                                    ? std::nullopt
+					                                    : std::optional<T>{T(expected[visited])};
+					const auto actual = proxy.read();
+					require(actual == wanted, "Mutable iterated row " + std::to_string(visited) + ": expected " +
+					                              formatValue(wanted) + ", got " + formatValue(actual));
+					require(proxy.has_value() == wanted.has_value(), "Iterated proxy validity mismatch");
+					++visited;
+				}
+				require(visited == expected.size(), "Mutable iteration omitted rows");
+			} else if (scenario == "iterator_write") {
+				step("for (auto&& proxy : column) proxy = T{}; [write present zero/false into every row]");
+				size_t visited = 0;
+				for (auto&& proxy : column) {
+					proxy = T{};
+					require(proxy.has_value(), "Iterator assignment must mark the row valid");
+					require(proxy.read() == std::optional<T>{T{}}, "Stored zero/false must be present, not null");
+					++visited;
+				}
+				require(visited == expected.size(), "Mutable assignment iteration omitted rows");
+				std::ranges::fill(expected, T{});
+				if (validity)
+					std::ranges::fill(*validity, true);
 			} else if (scenario == "index_write") {
 				for (const size_t i : {size_t{1}, size_t{2}}) {
 					step("column[" + std::to_string(i) + "] = " + formatValue(maximum<T>()) + ";");
@@ -211,7 +269,7 @@ namespace anime::tests::columnar {
 				step("column[2] = column[1]; [copy null row]");
 				column[2] = column[1];
 				(*validity)[2] = false;
-				require(T(column[2]) == T{}, "Null proxy read must yield the default value");
+				require(!column[2].read().has_value(), "Null proxy read must return nullopt");
 			} else if (scenario == "proxy_null_to_required") {
 				Column source = makeFixture<Column>(true);
 				step("requiredColumn[2] = nullableSource[1]; [null source must throw invalid_argument]");
@@ -237,8 +295,8 @@ namespace anime::tests::columnar {
 				column.set_null(2);
 				if (validity)
 					(*validity)[2] = false;
-				const T wanted = nullable ? T{} : T(expected[2]);
-				require(T(column[2]) == wanted, "set_null read: expected " + formatValue(wanted));
+				const std::optional<T> wanted = nullable ? std::nullopt : std::optional<T>{T(expected[2])};
+				require(column[2].read() == wanted, "set_null read: expected " + formatValue(wanted));
 			} else if (scenario == "push_back") {
 				step("column.push_back(value=" + formatValue(sample<T>(1)) + ");");
 				column.push_back(sample<T>(1));
@@ -304,13 +362,13 @@ namespace anime::tests::columnar {
 	namespace numeric {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable, storage::SchemaField::dataType::U8);
+				return runCase<storage::columnar::Numeric<std::uint8_t>>(scenario, nullable, storage::SchemaField::DataType::U8);
 			if (type == "u16")
-				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable, storage::SchemaField::dataType::U16);
+				return runCase<storage::columnar::Numeric<std::uint16_t>>(scenario, nullable, storage::SchemaField::DataType::U16);
 			if (type == "u32")
-				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable, storage::SchemaField::dataType::U32);
+				return runCase<storage::columnar::Numeric<std::uint32_t>>(scenario, nullable, storage::SchemaField::DataType::U32);
 			if (type == "u64")
-				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable, storage::SchemaField::dataType::U64);
+				return runCase<storage::columnar::Numeric<std::uint64_t>>(scenario, nullable, storage::SchemaField::DataType::U64);
 			throw std::runtime_error("Unsupported numeric type: " + std::string(type));
 		}
 	} // namespace numeric
@@ -318,17 +376,17 @@ namespace anime::tests::columnar {
 	namespace bitset {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "u8")
-				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU8);
+				return runCase<storage::columnar::Bitset<std::uint8_t>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU8);
 			if (type == "u16")
-				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU16);
+				return runCase<storage::columnar::Bitset<std::uint16_t>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU16);
 			if (type == "u32")
-				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU32);
+				return runCase<storage::columnar::Bitset<std::uint32_t>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU32);
 			if (type == "u64")
-				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU64);
+				return runCase<storage::columnar::Bitset<std::uint64_t>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU64);
 			if (type == "u128")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU128);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 2>>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU128);
 			if (type == "u256")
-				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable, storage::SchemaField::dataType::BITMASKU256);
+				return runCase<storage::columnar::Bitset<std::array<std::uint64_t, 4>>>(scenario, nullable, storage::SchemaField::DataType::BITMASKU256);
 			throw std::runtime_error("Unsupported bitset type: " + std::string(type));
 		}
 	} // namespace bitset
@@ -336,7 +394,7 @@ namespace anime::tests::columnar {
 	namespace bitmap {
 		void run(std::string_view type, std::string_view scenario, bool nullable) {
 			if (type == "bool")
-				return runCase<storage::columnar::Bitmap>(scenario, nullable, storage::SchemaField::dataType::BOOL);
+				return runCase<storage::columnar::Bitmap>(scenario, nullable, storage::SchemaField::DataType::BOOL);
 			throw std::runtime_error("Unsupported bitmap type: " + std::string(type));
 		}
 	} // namespace bitmap

@@ -138,7 +138,7 @@ namespace anime::tests::columnar::vector {
 		template <typename T>
 		void runCase(std::string_view name) {
 			if (name == "construct" || name == "construct_nullable_rejected") {
-				using DataType = storage::SchemaField::dataType;
+				using DataType = storage::SchemaField::DataType;
 				const auto fieldType = [] {
 					if constexpr (std::is_same_v<T, char>)
 						return DataType::STR;
