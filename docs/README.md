@@ -13,7 +13,7 @@ for Alpha gaps. A diagram or a registered test describes a path/check, not a suc
 | [Target library architecture](target-library-architecture.md) | Proposal; some concepts now have partial implementations |
 | [Architecture refactor](architecture-refactor.md) | Historical namespace refactor plus proposed follow-up work |
 | [Storyline groups](storyline-groups.md) | Import grouping policy |
-| [Subagents](subagents.md) | Repository specialist roles/workflow guidance |
+| [AI assistance and subagents](subagents.md) | Intended AI-use scope, contribution disclosure, and specialist workflow |
 
 Operational references: [Linux deployment](../deploy/README.md),
 [Crunchyroll import notes](../src/io/crunchyroll-import-notes.md), and

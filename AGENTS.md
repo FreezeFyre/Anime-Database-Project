@@ -1,5 +1,18 @@
 # Repository Guidelines
 
+## AI Assistance Scope
+
+AI is primarily a supporting tool for debugging, test creation and verification, technical research,
+and explaining or contextualizing documentation and references. The maintainer directs architecture
+and core implementation and remains responsible for committed work.
+
+- For feedback, research, or debugging explanations, stay read-only and favor concepts and small examples.
+- Implement scoped fixes, tests, or maintenance edits when requested; do not expand them into unrequested feature implementations or redesigns.
+- Distinguish inspected code, proposals, source-backed explanations, and actual test results. Verify reference material against the current code where applicable.
+- Keep meaningful AI assistance visible in contribution descriptions, stating its role and the verification performed. Do not imply that all code is human-written or that checks ran when they did not.
+
+See [AI-use scope and agent workflow](docs/subagents.md) for specialist roles and delegation guidance.
+
 ## Project Structure & Module Organization
 
 - `src/domain/`: entry, group, and user models, metadata, schema validation, and group compilation.

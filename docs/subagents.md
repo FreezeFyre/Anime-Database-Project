@@ -1,7 +1,26 @@
-# Project subagent workflow
+# AI assistance and subagent workflow
 
 Integrated from `E:\Users\Downloads\SubAgents` on 2026-11-22, with project-specific context and an
 additional repository maintenance role. The original Downloads files remain the source kit.
+
+## Intended AI use
+
+AI assistance is used primarily for:
+
+- **Debugging:** explaining compiler/runtime errors, tracing failures, reviewing scoped fixes, and reproducing defects.
+- **Testing:** drafting regression cases, maintaining test diagnostics, and running isolated verification.
+- **Research:** investigating C++ features, implementation trade-offs, and technical approaches for the maintainer to assess.
+- **Documentation and references:** explaining, summarizing, and contextualizing source material against the repository's code and goals.
+
+The maintainer directs architecture and core implementation. Planning and design discussions are
+advisory; agent suggestions are not project decisions or proof that a feature exists. AI may implement
+explicitly requested, bounded bug fixes, tests, or maintenance edits. This describes the primary workflow,
+not a claim that every source line was written without AI assistance. The maintainer retains
+responsibility for reviewing and verifying committed work.
+
+Contribution descriptions should briefly identify meaningful AI assistance, such as test generation,
+debugging support, or a scoped fix, and state what verification actually ran. Research and reference
+summaries should retain relevant sources and separate their claims from repository behavior.
 
 ## Roles
 
@@ -13,8 +32,8 @@ additional repository maintenance role. The original Downloads files remain the 
 | `reviewer` | Independent findings about a concrete diff | high |
 | `tester` | Reproduction and non-destructive behavioral verification | medium |
 
-The main agent applies changes and reconciles results. All roles inherit the parent's model; effort is
-set per role. Advisory roles do not edit. Tester can generate isolated verification artifacts, subject
+The main agent reconciles findings and applies only changes within the maintainer's requested scope.
+All roles inherit the parent's model; effort is set per role. Advisory roles do not edit. Tester can generate isolated verification artifacts, subject
 to its instructions. Simple changes do not require a specialist.
 
 `.codex/config.toml` enables agents and caps concurrently open spawned threads at three, excluding the

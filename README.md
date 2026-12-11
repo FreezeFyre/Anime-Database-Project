@@ -4,6 +4,14 @@ C++23 backend for anime entries, franchise groups, authentication, filtering, an
 Alpha is the active milestone: demonstrate an authenticated client managing groups and child entries with
 consistent IDs, permissions, membership, compilation, and successful save/restart. It is not declared complete.
 
+## AI assistance
+
+AI assistance is used primarily for debugging, creating and running tests, technical research, and
+understanding or contextualizing documentation and reference material. The maintainer directs the
+architecture and core implementation and retains responsibility for reviewing and verifying committed
+work. Explicitly requested, scoped bug fixes and maintenance edits may also be AI-assisted.
+See [AI-use scope and agent workflow](docs/subagents.md) for the intended boundaries.
+
 ## Build on Windows
 
 Use an MSVC x64 developer shell, CMake 3.20+, Ninja, and the repository's vcpkg checkout.
