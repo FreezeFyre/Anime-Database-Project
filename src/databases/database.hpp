@@ -42,13 +42,22 @@ namespace anime::storage {
 	private:
 		DatabaseState<Id, Row>& _state;
 		const Metadata& _metadata;
+		const std::unordered_map<std::string, External&> _externals; // External will be a variant of pointers to any related/needed external databases, in the case of Entries the variant must include Groups
 		const std::unordered_map<std::string_view,size_t> _metadataFields; //Gets derived from metadata
 
 		PartialMap _columnMap;
 		std::unordered_map<std::string, size_t> _fieldNames;
 
 	public:
-		DatabaseView(DatabaseState<Id, Row>& state, const Metadata& metadata) : _state(state), _metadata(metadata) {}
+		DatabaseView(DatabaseState<Id, Row>& state, const Metadata& metadata) : _state(state), _metadata(metadata) {
+			_fieldNames.reserve(_metadata.size());
+
+			for (auto&& [index, field] : std::views::enumerate(_metadata)) {
+				_fieldNames.emplace(
+					field.info.name,
+					static_cast<size_t>(index));
+			}
+		}
 
 		// Main File I/O
 		void load(const std::filesystem::path& file);

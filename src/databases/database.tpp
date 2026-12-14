@@ -172,7 +172,6 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	size_t DatabaseView<Id, Row, Metadata, External>::getFieldIndex(std::string_view fieldName) const {
-		assert(_fieldNames.contains(std::string(fieldName)));
 		return _fieldNames.at(std::string(fieldName));
 	}
 
@@ -244,26 +243,61 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const Id& id) {
+		const auto columnIndex = _fieldNames.at("id");
+		const auto* column = std::get_if<Numeric<Id>>(&_state.columns.at(columnIndex));
+		if (!column) {
+			throw std::runtime_error("Invalid ID column type.");
+		}
+
 		const size_t& rowIndex = _state.idMap.at(id);
 		for (auto& column_v : _state.columns) {
 			std::visit([&](auto& column) {
 				column.erase_row(rowIndex);
 			}, column_v);
 		}
-		_state.rowCount--;
-		_state.idMap.erase(id); // need to rebuild the map
+
+		_state.rowCount = column->row_count();
+		_state.idMap = *column | std::views::enumerate | std::views::transform([&](auto&& pair) {
+			const auto& [index, value] = pair;
+			if (!value) {
+				throw std::runtime_error("Stored ID must not be null.");
+			}
+			return std::pair<Id, size_t>{
+				*value, static_cast<size_t>(index)
+			};
+		}) | std::ranges::to<std::unordered_map>();
+
+		assert(_state.idMap.size() == column->row_count());
+
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const std::span<const Id> ids) {
 		const std::vector<size_t> rowIndices = ids | std::views::transform([&](const auto& id) -> size_t { return _state.idMap.at(id); }) | std::ranges::to<std::vector<size_t>>();
+
+		const auto columnIndex = _fieldNames.at("id");
+		const auto* column = std::get_if<Numeric<Id>>(&_state.columns.at(columnIndex));
+		if (!column) {
+			throw std::runtime_error("Invalid ID column type.");
+		}
 
 		for (auto& column_v : _state.columns) {
 			std::visit([&](auto& column) {
 				column.erase_rows(rowIndices);
 			}, column_v);
 		}
-		_state.rowCount -= ids.size(); // should equal the id columns size
-		std::ranges::for_each(ids, [&](const auto& id) { _state.idMap.erase(id); });  // need to rebuild the map
+
+		_state.rowCount = column->row_count();
+		_state.idMap = *column | std::views::enumerate | std::views::transform([&](auto&& pair) {
+			const auto& [index, value] = pair;
+			if (!value) {
+				throw std::runtime_error("Stored ID must not be null.");
+			}
+			return std::pair<Id, size_t>{
+				*value, static_cast<size_t>(index)
+			};
+		}) | std::ranges::to<std::unordered_map>();
+
+		assert(_state.idMap.size() == column->row_count());
 	}
 
 
@@ -289,7 +323,7 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Row> DatabaseView<Id, Row, Metadata, External>::get(const std::span<const Id> ids) const {
-		// Most likely will want to start with looped isingular get but replace with batched column gets
+		// Most likely will want to start with looped singular get but replace with batched column gets
 		// for now:
 		
 		return ids | std::views::transform([&](const auto& id) { return get(id); }) | std::ranges::to<std::vector<Row>>();
@@ -379,27 +413,43 @@ namespace anime::storage {
 	// Validation Handlers
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateIds() const {
-		return false;
+		return validation::validateIds(_state.columns[_fieldNames.at("id")]);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateRanks() const {
-		return false;
+		return validation::validateRanks(_state.columns[_fieldNames.at("rank")]);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateTitles() const {
-		return false;
+		auto fieldIndex = _fieldNames.at("title");
+		const FieldInfo& info = _metadata[fieldIndex];
+		return validation::validateTitles(_state.columns[fieldIndex], info.uniqueness);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateRanges() const {
-		return false;
+		for (const auto&& [index, field] : std::views::enumerate(_metadata)) {
+			const FieldInfo& info = field.info;
+			if (info.bounds && !validation::validateRanges(_state.columns[index], *info.bounds);) {
+				return false;
+			} else
+				continue;
+		}
+		return true;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateReferences() const {
-		return false;
+		for (const auto&& [index, field] : std::views::enumerate(_metadata)) {
+			const FieldInfo& info = field.info;
+			if (info.reference == VALUE_REFERENCE_TYPE::LOOKUP_TABLE && !validation::validateReferences(_state.columns[index], _lookupTables[info.tableTitle].size()) {
+				return false;
+			} else
+				continue;
+		}
+		return true;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateExternal(const External& external) const {
-		return false;
+		return validation::validateExternal(_state.columns[_fieldNames.at("ip_group")], [&external](auto id) { return external.contains(id); });
 	}
 
 
