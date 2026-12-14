@@ -246,11 +246,6 @@ using anime::schema::FieldInfo;
 			return ConstIterator{*this, data.size()};
 		}
 
-
-
-
-
-
 		bool is_nullable() const;
 		bool is_valid(size_t rowIndex) const;
 
@@ -314,6 +309,138 @@ using anime::schema::FieldInfo;
 		}
 		template <typename T, typename U>
 		void to_column(T& column, const U& value) {
+			throw std::runtime_error("Incompatible types and column.");
+		}
+
+		inline void read_to(std::string& destination, const Vector<char>& column, size_t index) {
+			destination.assign_range(column[index]);
+		}
+		template <typename T>
+		void read_to(std::vector<T>& destination, const Vector<T>& column, size_t index) {
+			destination.assign_range(column[index]);
+		}
+		template <typename T>
+		void read_to(T& destination, const Numeric<T>& column, size_t index) {
+			auto value = column[index];
+			if (value) {
+				destination = *value;
+			}
+		}
+		template <typename T>
+		void read_to(T& destination, const Bitset<T>& column, size_t index) {
+			auto value = column[index];
+			if (value) {
+				destination = *value;
+			}
+		}
+		inline void read_to(bool& destination, const Bitmap& column, size_t index) {
+			auto value = column[index];
+			if (value) {
+				destination = *value;
+			}
+		}
+		template <typename T, typename U>
+		void read_to(T&, const U&, size_t) {
+			throw std::runtime_error("Incompatible types and column.");
+		}
+
+
+		inline void setField(Vector<char>& column, const std::string& input, size_t index) {
+			column[index] = input;
+		}
+		template <typename T>
+		void setField(Vector<T>& column, std::span<const T> input, size_t index) {
+			column[index] = input;
+		}
+		template <typename T>
+		void setField(Vector<T>& column, const std::vector<T>& input, size_t index) {
+			column[index] = input;
+		}
+		template <typename T>
+		void setField(Numeric<T>& column, T input, size_t index) {
+			column[index] = input;
+		}
+		template <typename T>
+		void setField(Bitset<T>& column, T input, size_t index) {
+			column[index] = input;
+		}
+		inline void setField(Bitmap& column, bool input, size_t index) {
+			column[index] = input;
+		}
+		template <typename T,typename U>
+		void setField(T&, const U&, size_t) {
+			throw std::runtime_error("Incompatible types and column.");
+		}
+
+		inline void addToField(Vector<char>& column, const std::string& input, size_t index) {
+			column.append_elements(index, input);
+		}
+		template <typename T>
+		void addToField(Vector<T>& column, std::span<const T> input, size_t index) {
+			column.append_elements(index, input);
+		}
+		template <typename T>
+		void addToField(Vector<T>& column, const std::vector<T>& input, size_t index) {
+			addToField(column, std::span<const T>(input), index);
+		}
+		template <typename T>
+		void addToField(Vector<T>& column, T input, size_t index) {
+			column.append_element(index, input);
+		}
+		template <typename T, typename U>
+		void addToField(T&, const U&, size_t) {
+			throw std::runtime_error("Add to field unsupported on non Vector column types.");
+		}
+
+		inline void removeFieldValue(Vector<char>& column, const std::string& input, size_t index) {
+			column.remove_values(index, input);
+		}
+		template <typename T>
+		void removeFieldValue(Vector<T>& column, std::span<const T> input, size_t index) {
+			column.remove_values(index, input);
+		}
+		template <typename T>
+		void removeFieldValue(Vector<T>& column, const std::vector<T>& input, size_t index) {
+			removeFieldValue(column, std::span<const T>(input), index);
+		}
+		template <typename T>
+		void removeFieldValue(Vector<T>& column, T input, size_t index) {
+			column.remove_value(index, input);
+		}
+		template <typename T, typename U>
+		void removeFieldValue(T&, const U&, size_t) {
+			throw std::runtime_error("Add to field unsupported on non Vector column types.");
+		}
+
+		inline void clearField(Vector<char>& column, size_t index) {
+			column[index] = std::string{};
+		}
+		template <typename T>
+		void clearField(Vector<T>& column, size_t index) {
+			column[index] = std::span<const T>{};
+		}
+		template <typename T>
+		void clearField(Numeric<T>& column, size_t index) {
+			if (column.is_nullable()) {
+				column.set_null(index);
+			} else
+				column[index] = T{};
+		}
+		template <typename T>
+		void clearField(Bitset<T>& column, size_t index) {
+			if (column.is_nullable()) {
+				column.set_null(index);
+			} else
+				column[index] = T{};
+		}
+		inline void clearField(Bitmap& column, size_t index) {
+			if (column.is_nullable()) {
+				column.set_null(index);
+			} else
+				column[index] = false;
+		}
+		template <typename T>
+		void clearField(T&, size_t) {
 			throw std::runtime_error("Incompatible types and column.");
 		}
 	} // namespace helpers

@@ -172,7 +172,51 @@ namespace anime::tests::columnar {
 				expected = std::move(kept);
 				validity = std::move(keptValidity);
 			};
-			if (scenario == "reserve") {
+			if (scenario == "helper_set") {
+				step("helpers::setField(column, input=" + formatValue(maximum<T>()) + ", rowIndex=1); [assign into initially null row when nullable]");
+				storage::columnar::helpers::setField(column, maximum<T>(), 1);
+				expected[1] = maximum<T>();
+				if (validity)
+					(*validity)[1] = true;
+				step("helpers::setField(column, input=" + formatValue(T{}) + ", rowIndex=0); [zero/false remains a present value]");
+				storage::columnar::helpers::setField(column, T{}, 0);
+				expected[0] = T{};
+				if (validity)
+					(*validity)[0] = true;
+				require(column[0].read() == std::optional<T>{T{}}, "Setting zero/false must produce a valid stored value");
+			} else if (scenario == "helper_clear") {
+				for (const size_t index : {size_t{0}, size_t{1}}) {
+					step("helpers::clearField(column, rowIndex=" + std::to_string(index) + "); expected=" + (nullable ? std::string("nullopt") : formatValue(T{})));
+					storage::columnar::helpers::clearField(column, index);
+					if (validity) {
+						(*validity)[index] = false;
+						// Null rows do not prescribe the underlying stored bits.
+						expected[index] = T(column.data[index]);
+					} else {
+						expected[index] = T{};
+					}
+					const std::optional<T> wanted = nullable ? std::nullopt : std::optional<T>{T{}};
+					require(column[index].read() == wanted, "Cleared row: expected " + formatValue(wanted) + ", got " + formatValue(column[index].read()));
+				}
+			} else if (scenario == "helper_reject_type" || scenario == "helper_add_rejected" || scenario == "helper_remove_rejected") {
+				bool rejected = false;
+				try {
+					if (scenario == "helper_reject_type") {
+						step("helpers::setField(scalar column, input=string{wrong type}, rowIndex=0); expected rejection without mutation");
+						storage::columnar::helpers::setField(column, std::string("wrong type"), 0);
+					} else if (scenario == "helper_add_rejected") {
+						step("helpers::addToField(scalar column, input=" + formatValue(sample<T>(1)) + ", rowIndex=0); expected rejection without mutation");
+						storage::columnar::helpers::addToField(column, sample<T>(1), 0);
+					} else {
+						step("helpers::removeFieldValue(scalar column, input=" + formatValue(sample<T>(1)) + ", rowIndex=0); expected rejection without mutation");
+						storage::columnar::helpers::removeFieldValue(column, sample<T>(1), 0);
+					}
+				} catch (const std::exception& error) {
+					step("Rejected: " + std::string(error.what()));
+					rejected = true;
+				}
+				require(rejected, "Unsupported scalar helper operation must throw");
+			} else if (scenario == "reserve") {
 				step("column.reserve_rows(capacity=40);");
 				column.reserve_rows(40);
 				require(column.data.capacity() >= 40, "Data capacity must be at least 40");

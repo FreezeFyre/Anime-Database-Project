@@ -188,7 +188,78 @@ namespace anime::tests::columnar::vector {
 			auto column = makeColumn<T>({{2, 5, 9}, {}, {4, 8}, {6}});
 			expectRows<T>(column, {{2, 5, 9}, {}, {4, 8}, {6}});
 
-			if (name == "reserve") {
+			if (name == "helper_set" || name == "helper_set_vector") {
+				const std::vector<T> values{1, 3, 7, 10};
+				if (name == "helper_set") {
+					step("helpers::setField(column, input=span" + formatValues(values) + ", rowIndex=2); [replace row without changing row count]");
+					storage::columnar::helpers::setField(column, std::span<const T>{values}, 2);
+				} else if constexpr (std::is_same_v<T, char>) {
+					step("helpers::setField(string column, input=string characters" + formatValues(values) + ", rowIndex=2);");
+					storage::columnar::helpers::setField(column, std::string(values.begin(), values.end()), 2);
+				} else {
+					step("helpers::setField(column, input=vector" + formatValues(values) + ", rowIndex=2); [RecordField vector input shape]");
+					storage::columnar::helpers::setField(column, values, 2);
+				}
+				expectRows<T>(column, {{2, 5, 9}, {}, {1, 3, 7, 10}, {6}});
+			} else if (name == "helper_clear" || name == "helper_clear_empty") {
+				const size_t index = name == "helper_clear" ? 0 : 1;
+				step("helpers::clearField(column, rowIndex=" + std::to_string(index) + "); [empty the value, preserve the row]");
+				storage::columnar::helpers::clearField(column, index);
+				if (name == "helper_clear") {
+					expectRows<T>(column, {{}, {}, {4, 8}, {6}});
+					step("helpers::clearField(column, rowIndex=0); [clearing twice is idempotent]");
+					storage::columnar::helpers::clearField(column, 0);
+					expectRows<T>(column, {{}, {}, {4, 8}, {6}});
+				} else {
+					expectRows<T>(column, {{2, 5, 9}, {}, {4, 8}, {6}});
+				}
+			} else if (name == "helper_add_value") {
+				step("helpers::addToField(column, input=5, rowIndex=0); [append keeps duplicate values]");
+				storage::columnar::helpers::addToField(column, T{5}, 0);
+				expectRows<T>(column, {{2, 5, 9, 5}, {}, {4, 8}, {6}});
+			} else if (name == "helper_add_values") {
+				const std::vector<T> values{5, 10};
+				if constexpr (std::is_same_v<T, char>) {
+					step("helpers::addToField(string column, input=string characters" + formatValues(values) + ", rowIndex=0);");
+					storage::columnar::helpers::addToField(column, std::string(values.begin(), values.end()), 0);
+				} else {
+					step("helpers::addToField(column, input=vector" + formatValues(values) + ", rowIndex=0); [RecordField vector input shape]");
+					storage::columnar::helpers::addToField(column, values, 0);
+				}
+				expectRows<T>(column, {{2, 5, 9, 5, 10}, {}, {4, 8}, {6}});
+			} else if (name == "helper_remove_value" || name == "helper_remove_values") {
+				step("column = makeColumn<T>({{2,5,2,9,5},{4,8}}); [repeated values distinguish remove from positional erase]");
+				column = makeColumn<T>({{2, 5, 2, 9, 5}, {4, 8}});
+				if (name == "helper_remove_value") {
+					step("helpers::removeFieldValue(column, input=2, rowIndex=0); [remove all matching values]");
+					storage::columnar::helpers::removeFieldValue(column, T{2}, 0);
+					expectRows<T>(column, {{5, 9, 5}, {4, 8}});
+					step("helpers::removeFieldValue(column, input=7, rowIndex=0); [missing value leaves rows unchanged]");
+					storage::columnar::helpers::removeFieldValue(column, T{7}, 0);
+					expectRows<T>(column, {{5, 9, 5}, {4, 8}});
+				} else {
+					const std::vector<T> values{2, 5};
+					if constexpr (std::is_same_v<T, char>) {
+						step("helpers::removeFieldValue(string column, input=string characters" + formatValues(values) + ", rowIndex=0); [remove listed characters, not substrings]");
+						storage::columnar::helpers::removeFieldValue(column, std::string(values.begin(), values.end()), 0);
+					} else {
+						step("helpers::removeFieldValue(column, input=vector" + formatValues(values) + ", rowIndex=0); [RecordField vector input shape]");
+						storage::columnar::helpers::removeFieldValue(column, values, 0);
+					}
+					expectRows<T>(column, {{9}, {4, 8}});
+				}
+			} else if (name == "helper_reject_type") {
+				bool rejected = false;
+				step("helpers::setField(vector column, input=bool{true}, rowIndex=0); expected rejection without mutation");
+				try {
+					storage::columnar::helpers::setField(column, true, 0);
+				} catch (const std::exception& error) {
+					step("Rejected: " + std::string(error.what()));
+					rejected = true;
+				}
+				require(rejected, "Boolean scalar input must not replace a vector row");
+				expectRows<T>(column, {{2, 5, 9}, {}, {4, 8}, {6}});
+			} else if (name == "reserve") {
 				step("column.reserve_rows(20);");
 				column.reserve_rows(20);
 				step("column.reserve_elements(50);");

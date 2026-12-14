@@ -1,5 +1,7 @@
 #pragma once
 
+#include <concepts>
+#include <type_traits>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -7,6 +9,8 @@
 #include <vector>
 #include <array>
 #include <stdexcept>
+#include <optional>
+#include <span>
 
 namespace anime::storage {
 
@@ -116,6 +120,31 @@ using RecordField = std::variant<
 	std::vector<std::uint32_t>,
 	std::vector<std::uint64_t>
 >;
+
+
+template <typename T> requires std::constructible_from<RecordField, const T&>
+RecordField make_record_field(const std::optional<T>& input) {
+	if (input) {
+		return *input;
+	}
+	return std::monostate{};
+}
+template <typename T> requires std::constructible_from<RecordField, std::vector<std::remove_cv_t<T>>>
+RecordField make_record_field(std::span<T> input) {
+	using Element = std::remove_cv_t<T>;
+	return std::vector<Element>(input.begin(), input.end());
+}
+inline RecordField make_record_field(std::span<const char> input) {
+	return std::string(input.begin(),input.end());
+}
+template <typename T> requires std::constructible_from<RecordField, const T&>
+RecordField make_record_field(const T& input) {
+	return input;
+}
+template <typename T>
+RecordField make_record_field(const T&) {
+	throw std::invalid_argument("Unsupported RecordField input type.");
+}
 
 using RecordData = std::vector<RecordField>;
 using PartialRecord = std::vector<std::optional<RecordField>>;

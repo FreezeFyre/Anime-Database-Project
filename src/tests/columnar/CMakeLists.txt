@@ -18,6 +18,7 @@ set(COLUMNAR_VECTOR_SCENARIOS
 	erase_row_range erase_empty_row_range erase_full_row_range
 	erase_element erase_selected_elements erase_duplicate_elements erase_element_range erase_empty_element_range
 	remove_repeated_value remove_missing_value remove_values element_limits
+	helper_set helper_set_vector helper_clear helper_clear_empty helper_add_value helper_add_values helper_remove_value helper_remove_values helper_reject_type
 )
 foreach(element_type IN ITEMS u8 u16 u32 u64 char)
 	foreach(scenario IN LISTS COLUMNAR_VECTOR_SCENARIOS)
@@ -31,6 +32,7 @@ endforeach()
 # All families use one executable; labels support CTest filtering.
 set(COLUMNAR_SCALAR_SCENARIOS
 	construct empty reserve read index_read index_write iterator_read iterator_write proxy_copy nullability validity set_null push_back append_range append_empty_range limits
+	helper_set helper_clear helper_reject_type helper_add_rejected helper_remove_rejected
 	erase_first_row erase_middle_row erase_last_row
 	erase_selected_rows erase_all_selected_rows erase_no_selected_rows
 	erase_row_range erase_empty_row_range erase_full_row_range

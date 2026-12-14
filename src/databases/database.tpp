@@ -28,6 +28,7 @@ namespace anime::storage {
 	using anime::storage::helpers::is_vector_v;
 	using anime::storage::helpers::UnsignedInteger;
 	using anime::storage::columnar::helpers::to_column;
+	using anime::storage::columnar::helpers::read_to;
 
 
 
@@ -176,7 +177,6 @@ namespace anime::storage {
 	}
 
 
-
 	// Database Mutations
 	template <typename Id, typename Row, typename Metadata, typename External>
 	Id DatabaseView<Id, Row, Metadata, External>::add(const Row& row) {
@@ -205,16 +205,65 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::add(std::span<const Row> rows) {
-		return std::vector<Id>();
+		// Should most likely buffer by field for batched column mutations
+		// for now:
+		return rows | std::views::transform([&](const auto& row) { return add(row); }) | std::ranges::to<std::vector<Id>>();
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::update(const std::span<const Update> updates) {
+		for (const Update& update : updates) {
+			if (!_state.idMap.contains(update.id)) {
+				throw std::out_of_range("Target row is does not exist.");
+			}
+			if (update.fieldIndex >= _metadata.size()) {
+				throw std::out_of_range("Target field is out of bounds.");
+			}
+			// Need to add metadata driven rank changes potentially
+
+			switch (update.operation) {
+				case UPDATE_OPERATION::SET_FIELD: {
+					setField(update.id, update.fieldIndex, update.value);
+					break;
+				}
+				case UPDATE_OPERATION::CLEAR_FIELD: {
+					clearField(update.id, update.fieldIndex);
+					break;
+				}
+				case UPDATE_OPERATION::ADD_VALUE: {
+					addtoField(update.id, update.fieldIndex, update.value);
+					break;
+				}
+				case UPDATE_OPERATION::REMOVE_VALUE: {
+					removeFieldValue(update.id, update.fieldIndex, update.value);
+					break;
+				}
+				default:
+					throw std::runtime_error("Unkown update operation.");
+			}
+		}
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const Id& id) {
+		const size_t& rowIndex = _state.idMap.at(id);
+		for (auto& column_v : _state.columns) {
+			std::visit([&](auto& column) {
+				column.erase_row(rowIndex);
+			}, column_v);
+		}
+		_state.rowCount--;
+		_state.idMap.erase(id); // need to rebuild the map
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::deleteRecords(const std::span<const Id> ids) {
+		const std::vector<size_t> rowIndices = ids | std::views::transform([&](const auto& id) -> size_t { return _state.idMap.at(id); }) | std::ranges::to<std::vector<size_t>>();
+
+		for (auto& column_v : _state.columns) {
+			std::visit([&](auto& column) {
+				column.erase_rows(rowIndices);
+			}, column_v);
+		}
+		_state.rowCount -= ids.size(); // should equal the id columns size
+		std::ranges::for_each(ids, [&](const auto& id) { _state.idMap.erase(id); });  // need to rebuild the map
 	}
 
 
@@ -226,11 +275,24 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	Row DatabaseView<Id, Row, Metadata, External>::get(const Id& id) const {
-		return Row();
+		const size_t rowIndex = _state.idMap.at(id);
+		Row result;
+		for (auto&& [i, field] : std::views::enumerate(_metadata)) {
+			std::visit([&](const auto& memberPtr,const auto& column) {
+				const FieldInfo& info = field.info;
+
+				read_to(result.*memberPtr, column, rowIndex);
+			
+			}, field.ptr, _state.columns[i]);
+		}
+		return result;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Row> DatabaseView<Id, Row, Metadata, External>::get(const std::span<const Id> ids) const {
-		return std::vector<Row>();
+		// Most likely will want to start with looped isingular get but replace with batched column gets
+		// for now:
+		
+		return ids | std::views::transform([&](const auto& id) { return get(id); }) | std::ranges::to<std::vector<Row>>();
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::filter(const FilterRequest& filters) const {
@@ -245,36 +307,50 @@ namespace anime::storage {
 
 	// Field Mutations
 	template <typename Id, typename Row, typename Metadata, typename External>
-	void DatabaseView<Id, Row, Metadata, External>::setField(Row& row, size_t fieldIndex, const RecordField& value) {
-	}
-	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::setField(Id id, size_t fieldIndex, const RecordField& value) {
-	}
-	template <typename Id, typename Row, typename Metadata, typename External>
-	void DatabaseView<Id, Row, Metadata, External>::addtoField(Row& row, size_t fieldIndex, const RecordField& value) {
+		const FieldInfo& info = _metadata[fieldIndex].info;
+		validateEditPolicy(info);
+		std::visit([&](auto& column, const auto& input) {
+			validateField(info, input);
+			columnar::helpers::setField(column, input, _state.idMap.at(id));
+		},_state.columns[fieldIndex], value);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::addtoField(Id id, size_t fieldIndex, const RecordField& value) {
-	}
-	template <typename Id, typename Row, typename Metadata, typename External>
-	void DatabaseView<Id, Row, Metadata, External>::removeFieldValue(Row& row, size_t fieldIndex, const RecordField& value) {
+		const FieldInfo& info = _metadata[fieldIndex].info;
+		validateEditPolicy(info);
+		std::visit([&](auto& column, const auto& input) {
+			validateField(info, input);
+			columnar::helpers::addToField(column, input, _state.idMap.at(id));
+		}, _state.columns[fieldIndex], value);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::removeFieldValue(Id id, size_t fieldIndex, const RecordField& value) {
-	}
-	template <typename Id, typename Row, typename Metadata, typename External>
-	void DatabaseView<Id, Row, Metadata, External>::clearField(Row& row, size_t fieldIndex) {
+		const FieldInfo& info = _metadata[fieldIndex].info;
+		validateEditPolicy(info);
+		std::visit([&](auto& column, const auto& input) {
+			validateField(info, input);
+			columnar::helpers::removeFieldValue(column, input, _state.idMap.at(id));
+		}, _state.columns[fieldIndex], value);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::clearField(Id id, size_t fieldIndex) {
+		const FieldInfo& info = _metadata[fieldIndex].info;
+		validateEditPolicy(info);
+		std::visit([&](auto& column) { // Need saftey checking
+			columnar::helpers::clearField(column, _state.idMap.at(id));
+		}, _state.columns[fieldIndex]);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	RecordField DatabaseView<Id, Row, Metadata, External>::getField(Id id, size_t index) const {
-		return RecordField();
+		return std::visit([&](const auto& column) -> RecordField {
+			const auto& rowIndex = _state.idMap.at(id);
+			return make_record_field(column[rowIndex]);
+		}, _state.columns[index]);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	RecordField DatabaseView<Id, Row, Metadata, External>::getField(Id id, std::string_view fieldName) const {
-		return RecordField();
+		return getField(id,_fieldNames.at(std::string(fieldName)));
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	template <UnsignedInteger U>

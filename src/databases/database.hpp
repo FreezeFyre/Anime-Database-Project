@@ -86,13 +86,9 @@ namespace anime::storage {
 		std::vector<Id> search(std::string_view term) const;
 
 		// Field Mutations
-		void setField(Row& row, size_t fieldIndex, const RecordField& value);
 		void setField(Id id, size_t fieldIndex, const RecordField& value);
-		void addtoField(Row& row, size_t fieldIndex, const RecordField& value);
 		void addtoField(Id id, size_t fieldIndex, const RecordField& value);
-		void removeFieldValue(Row& row, size_t fieldIndex, const RecordField& value);
 		void removeFieldValue(Id id, size_t fieldIndex, const RecordField& value);
-		void clearField(Row& row, size_t fieldIndex);
 		void clearField(Id id, size_t fieldIndex);
 		template<UnsignedInteger U>
 		void append_rank(Numeric<std::uint32_t>& column, U value);

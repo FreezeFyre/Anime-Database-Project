@@ -101,13 +101,15 @@ namespace anime::tests::database::view {
 
 		struct Fixture {
 			DatabaseState<EntryId, Entry> state;
-			View view{state, entryMetadata};
+			Metadata metadata = entryMetadata;
+			View view{state, metadata};
 			const Entry first = row(7, "Silver Moon", {2, 5}, 3);
 			const Entry second = row(19, "Golden Sun", {5}, 6);
 
-			explicit Fixture(bool populated = true) {
+			explicit Fixture(bool populated = true, bool nullableFanService = false) {
+				metadata[10].info.nullability = nullableFanService;
 				state.nextId = 41;
-				for (const auto& field : entryMetadata) {
+				for (const auto& field : metadata) {
 					state.columns.push_back(construct(field.info));
 				}
 				if (populated) {
@@ -139,6 +141,54 @@ namespace anime::tests::database::view {
 			}
 		};
 
+		RecordData storedRecord(const Fixture& fixture, size_t rowIndex) {
+			RecordData result;
+			for (size_t index = 0; index < entryMetadata.size(); ++index) {
+				std::visit([&](auto pointer) {
+					using T = std::remove_cvref_t<decltype(fixture.first.*pointer)>;
+					if constexpr (std::is_same_v<T, std::string>) {
+						const auto values = std::get<Vector<char>>(fixture.state.columns[index]).row_values(rowIndex);
+						result.emplace_back(std::string(values.begin(), values.end()));
+					} else if constexpr (anime::storage::helpers::is_vector_v<T>) {
+						const auto values = std::get<Vector<typename T::value_type>>(fixture.state.columns[index]).row_values(rowIndex);
+						result.emplace_back(T(values.begin(), values.end()));
+					} else {
+						const auto& column = [&]() -> const auto& {
+							if constexpr (std::is_same_v<T, bool>)
+								return std::get<Bitmap>(fixture.state.columns[index]);
+							else
+								return std::get<Numeric<T>>(fixture.state.columns[index]);
+						}();
+						if (column.is_valid(rowIndex))
+							result.emplace_back(static_cast<T>(column.data[rowIndex]));
+						else
+							result.emplace_back(std::monostate{});
+					}
+				},
+				           entryMetadata[index].ptr);
+			}
+			return result;
+		}
+
+		void expectMutation(const Fixture& fixture, const RecordData& first) {
+			expect(fixture.state.rowCount, size_t{2}, "Field mutation preserves database row count");
+			expect(fixture.state.nextId, EntryId{41}, "Field mutation preserves next ID");
+			expect(fixture.state.idMap.size(), size_t{2}, "Field mutation preserves ID map size");
+			expect(fixture.state.idMap.at(7), size_t{0}, "First ID still maps to row zero");
+			expect(fixture.state.idMap.at(19), size_t{1}, "Second ID still maps to row one");
+			for (const auto& column : fixture.state.columns) {
+				std::visit([&](const auto& values) {
+					if constexpr (requires { values.offsets; })
+						expect(values.offsets.size() - 1, size_t{2}, "Vector column row count");
+					else
+						expect(values.row_count(), size_t{2}, "Scalar column row count");
+				},
+				           column);
+			}
+			expect(storedRecord(fixture, 0), first, "Target row values after field mutation");
+			expect(storedRecord(fixture, 1), fields(fixture.second), "Other row is unchanged");
+		}
+
 		struct TemporaryDirectory {
 			std::filesystem::path path;
 			TemporaryDirectory() {
@@ -159,7 +209,7 @@ namespace anime::tests::database::view {
 		};
 
 		void runCase(std::string_view name) {
-			Fixture fixture;
+			Fixture fixture(true, name == "clear_nullable_id" || name == "set_nullable_id");
 			auto& view = fixture.view;
 			if (name == "rank_append") {
 				Numeric<std::uint32_t> ranks(true);
@@ -355,51 +405,115 @@ namespace anime::tests::database::view {
 				const anime::filtering::FilterRequest filters{{.name = "fan_service", .range = {.min = 4, .max = 8}}};
 				step("view.filter([{name:\"fan_service\",includeAll:[],includeAny:[],exclude:[],range:{min:4,max:8}}])");
 				expect(view.filter(filters), std::vector<EntryId>{19}, "Inclusive scalar range filter");
-			} else if (name == "set_row" || name == "set_id" || name == "add_value_row" ||
-			           name == "add_value_id" || name == "remove_value_row" || name == "remove_value_id" ||
-			           name == "clear_row" || name == "clear_id") {
-				Entry local = fixture.first;
-				const bool byId = name.ends_with("_id");
-				if (name.starts_with("set_")) {
-					step(byId ? "view.setField(id=7,fieldIndex=2,value=\"Changed Moon\")" : "view.setField(row={id:7,title:\"Silver Moon\",genres:[2,5],fan_service:3,other fields:0/empty},fieldIndex=2,value=\"Changed Moon\")");
-					if (byId)
-						view.setField(EntryId{7}, 2, std::string("Changed Moon"));
-					else
-						view.setField(local, 2, std::string("Changed Moon"));
-					if (byId) {
-						const auto values = std::get<Vector<char>>(fixture.state.columns[2]).row_values(0);
-						expect(std::string(values.begin(), values.end()), std::string("Changed Moon"), "Stored title mutation");
-					} else
-						expect(local.title, std::string("Changed Moon"), "Detached row title mutation");
-				} else {
-					std::vector<std::uint8_t> expected;
-					if (name.starts_with("add_")) {
-						step(byId ? "view.addtoField(id=7,fieldIndex=6,value=u8{8})" : "view.addtoField(row={id:7,title:\"Silver Moon\",genres:[2,5],fan_service:3,other fields:0/empty},fieldIndex=6,value=u8{8})");
-						if (byId)
-							view.addtoField(EntryId{7}, 6, std::uint8_t{8});
-						else
-							view.addtoField(local, 6, std::uint8_t{8});
-						expected = {2, 5, 8};
-					} else if (name.starts_with("remove_")) {
-						step(byId ? "view.removeFieldValue(id=7,fieldIndex=6,value=u8{2})" : "view.removeFieldValue(row={id:7,title:\"Silver Moon\",genres:[2,5],fan_service:3,other fields:0/empty},fieldIndex=6,value=u8{2})");
-						if (byId)
-							view.removeFieldValue(EntryId{7}, 6, std::uint8_t{2});
-						else
-							view.removeFieldValue(local, 6, std::uint8_t{2});
-						expected = {5};
+			} else if (name.starts_with("set_") || name.starts_with("add_value") || name == "add_string_id" ||
+			           name.starts_with("remove_") || name.starts_with("clear_") || name.starts_with("mutator_") ||
+			           name.starts_with("update_")) {
+				auto expected = fields(fixture.first);
+				if (name == "set_id") {
+					step("view.setField(id=7,fieldIndex=2,value=string{\"Changed Moon\"})");
+					view.setField(EntryId{7}, 2, std::string("Changed Moon"));
+					expected[2] = std::string("Changed Moon");
+				} else if (name == "set_scalar_id" || name == "set_nullable_id") {
+					if (name == "set_nullable_id")
+						std::get<Numeric<std::uint8_t>>(fixture.state.columns[10]).set_null(0);
+					step("view.setField(id=7,fieldIndex=10,value=u8{0}); nullable destination starts null when applicable");
+					view.setField(EntryId{7}, 10, std::uint8_t{0});
+					expected[10] = std::uint8_t{0};
+					expect(std::get<Numeric<std::uint8_t>>(fixture.state.columns[10]).is_valid(0), true, "Set marks zero as valid");
+				} else if (name == "set_vector_id") {
+					step("view.setField(id=7,fieldIndex=6,value=vector<u8>{8,9,10})");
+					view.setField(EntryId{7}, 6, std::vector<std::uint8_t>{8, 9, 10});
+					expected[6] = std::vector<std::uint8_t>{8, 9, 10};
+				} else if (name == "add_value_id" || name == "update_add_value") {
+					if (name == "add_value_id") {
+						step("view.addtoField(id=7,fieldIndex=6,value=u8{8})");
+						view.addtoField(EntryId{7}, 6, std::uint8_t{8});
 					} else {
-						step(byId ? "view.clearField(id=7,fieldIndex=6)" : "view.clearField(row={id:7,title:\"Silver Moon\",genres:[2,5],fan_service:3,other fields:0/empty},fieldIndex=6)");
-						if (byId)
-							view.clearField(EntryId{7}, 6);
-						else
-							view.clearField(local, 6);
+						const std::array<anime::protocol::Update, 1> updates{{{7, anime::schema::UPDATE_OPERATION::ADD_VALUE, 6, DataType::U8, std::uint8_t{8}}}};
+						step("view.update([{id:7,operation:ADD_VALUE,fieldIndex:6,type:U8,value:8}])");
+						view.update(updates);
 					}
-					if (byId) {
-						const auto actual = std::get<Vector<std::uint8_t>>(fixture.state.columns[6]).row_values(0);
-						expect(std::vector<std::uint8_t>(actual.begin(), actual.end()), expected, "Stored vector mutation");
-					} else
-						expect(local.genres, expected, "Detached row vector mutation");
+					expected[6] = std::vector<std::uint8_t>{2, 5, 8};
+				} else if (name == "add_values_id") {
+					step("view.addtoField(id=7,fieldIndex=6,value=vector<u8>{8,9})");
+					view.addtoField(EntryId{7}, 6, std::vector<std::uint8_t>{8, 9});
+					expected[6] = std::vector<std::uint8_t>{2, 5, 8, 9};
+				} else if (name == "add_string_id") {
+					step("view.addtoField(id=7,fieldIndex=3,value=string{\"Alias\"})");
+					view.addtoField(EntryId{7}, 3, std::string("Alias"));
+					expected[3] = std::string("Alias");
+				} else if (name == "remove_value_id" || name == "update_remove_value" || name == "remove_missing_value_id") {
+					const auto removed = std::uint8_t(name == "remove_missing_value_id" ? 9 : 2);
+					if (name == "update_remove_value") {
+						const std::array<anime::protocol::Update, 1> updates{{{7, anime::schema::UPDATE_OPERATION::REMOVE_VALUE, 6, DataType::U8, removed}}};
+						step("view.update([{id:7,operation:REMOVE_VALUE,fieldIndex:6,type:U8,value:2}])");
+						view.update(updates);
+					} else {
+						step("view.removeFieldValue(id=7,fieldIndex=6,value=u8{" + std::to_string(removed) + "})");
+						view.removeFieldValue(EntryId{7}, 6, removed);
+					}
+					if (name != "remove_missing_value_id")
+						expected[6] = std::vector<std::uint8_t>{5};
+				} else if (name == "remove_values_id") {
+					step("view.removeFieldValue(id=7,fieldIndex=6,value=vector<u8>{2,5})");
+					view.removeFieldValue(EntryId{7}, 6, std::vector<std::uint8_t>{2, 5});
+					expected[6] = std::vector<std::uint8_t>{};
+				} else if (name == "clear_id" || name == "update_clear") {
+					if (name == "clear_id") {
+						step("view.clearField(id=7,fieldIndex=6); expected empty vector, same record");
+						view.clearField(EntryId{7}, 6);
+					} else {
+						const std::array<anime::protocol::Update, 1> updates{{{7, anime::schema::UPDATE_OPERATION::CLEAR_FIELD, 6, DataType::VECU8, std::monostate{}}}};
+						step("view.update([{id:7,operation:CLEAR_FIELD,fieldIndex:6,type:VECU8,value:null}])");
+						view.update(updates);
+					}
+					expected[6] = std::vector<std::uint8_t>{};
+				} else if (name == "clear_string_id") {
+					std::get<Vector<char>>(fixture.state.columns[3]).set_row(0, std::string("Alternate Moon"));
+					step("view.clearField(id=7,fieldIndex=3); initial alt_title=\"Alternate Moon\", expected empty string");
+					view.clearField(EntryId{7}, 3);
+				} else if (name == "clear_scalar_id" || name == "clear_nullable_id") {
+					step("view.clearField(id=7,fieldIndex=10); initial fan_service=3, expected " +
+					     std::string(name == "clear_nullable_id" ? "null (nullable)" : "u8{0} (nonnullable)"));
+					view.clearField(EntryId{7}, 10);
+					if (name == "clear_nullable_id")
+						expected[10] = std::monostate{};
+					else
+						expected[10] = std::uint8_t{0};
+				} else if (name == "mutator_wrong_type") {
+					step("view.setField(id=7,fieldIndex=6,value=string{\"bad\"}); expected type rejection");
+					expectRejected([&] { view.setField(EntryId{7}, 6, std::string("bad")); });
+				} else if (name == "mutator_scalar_bounds") {
+					step("view.setField(id=7,fieldIndex=10,value=u8{11}); bounds=[0,10], expected rejection");
+					expectRejected([&] { view.setField(EntryId{7}, 10, std::uint8_t{11}); });
+				} else if (name == "mutator_narrowing_rejected") {
+					step("view.setField(id=7,fieldIndex=6,value=vector<u16>{256}); destination=vector<u8>, expected rejection");
+					expectRejected([&] { view.setField(EntryId{7}, 6, std::vector<std::uint16_t>{256}); });
+				} else if (name == "mutator_internal_field") {
+					step("view.setField(id=7,fieldIndex=0,value=u32{99}); internal-only ID, expected rejection");
+					expectRejected([&] { view.setField(EntryId{7}, 0, std::uint32_t{99}); });
+					step("view.clearField(id=7,fieldIndex=0); internal-only ID, expected rejection");
+					expectRejected([&] { view.clearField(EntryId{7}, 0); });
+				} else if (name == "mutator_missing_id") {
+					step("view.setField(id=999,fieldIndex=10,value=u8{4}); expected missing-ID rejection");
+					expectRejected([&] { view.setField(EntryId{999}, 10, std::uint8_t{4}); });
+				} else if (name == "mutator_bad_field") {
+					step("view.setField(id=7,fieldIndex=" + std::to_string(entryMetadata.size()) + ",value=u8{4}); expected field-index rejection");
+					expectRejected([&] { view.setField(EntryId{7}, entryMetadata.size(), std::uint8_t{4}); });
+				} else if (name == "mutator_scalar_add_rejected") {
+					step("view.addtoField(id=7,fieldIndex=10,value=u8{1}); expected unsupported scalar-add rejection");
+					expectRejected([&] { view.addtoField(EntryId{7}, 10, std::uint8_t{1}); });
+				} else if (name == "mutator_scalar_remove_rejected") {
+					step("view.removeFieldValue(id=7,fieldIndex=10,value=u8{3}); expected unsupported scalar-remove rejection");
+					expectRejected([&] { view.removeFieldValue(EntryId{7}, 10, std::uint8_t{3}); });
+				} else if (name == "update_unknown_operation") {
+					const std::array<anime::protocol::Update, 1> updates{{{7, static_cast<anime::schema::UPDATE_OPERATION>(255), 6, DataType::U8, std::uint8_t{2}}}};
+					step("view.update([{id:7,operation:255,fieldIndex:6,type:U8,value:2}]); expected rejection");
+					expectRejected([&] { view.update(updates); });
+				} else {
+					throw std::invalid_argument("Unknown mutation scenario: " + std::string(name));
 				}
+				expectMutation(fixture, expected);
 			} else if (name == "schema_record_import" || name == "schema_reordered_import" || name == "schema_invalid_rejected") {
 				Fixture imported(false);
 				auto schema = schemaFields();

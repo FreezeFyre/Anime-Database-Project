@@ -15,7 +15,11 @@ set(DATABASE_VIEW_SCENARIOS
 	construct empty field_lookup field_lookup_unknown schema_export section_export header_export
 	contains get get_many get_missing get_id get_field get_field_name record_export
 	add add_many update delete_one delete_many search filter
-	set_row set_id add_value_row add_value_id remove_value_row remove_value_id clear_row clear_id
+	set_id set_scalar_id set_vector_id set_nullable_id add_value_id add_values_id add_string_id
+	remove_value_id remove_values_id remove_missing_value_id clear_id clear_string_id clear_scalar_id clear_nullable_id
+	mutator_wrong_type mutator_scalar_bounds mutator_narrowing_rejected mutator_internal_field mutator_missing_id
+	mutator_bad_field mutator_scalar_add_rejected mutator_scalar_remove_rejected
+	update_clear update_add_value update_remove_value update_unknown_operation
 	schema_record_import schema_reordered_import schema_invalid_rejected
 	validate_ids validate_ranks validate_titles validate_ranges validate_references validate_external
 	validate_ids_duplicate validate_ranks_duplicate validate_titles_duplicate validate_ranges_outside
@@ -25,4 +29,14 @@ foreach(scenario IN LISTS DATABASE_VIEW_SCENARIOS)
 	set(test_name anime.tests.database.view.entry.${scenario})
 	add_test(NAME ${test_name} COMMAND database_tests view entry ${scenario})
 	set_tests_properties(${test_name} PROPERTIES TIMEOUT 10 LABELS "database;database.view;entry")
+endforeach()
+
+# Mutation checks can be run independently of the unfinished query/import suite.
+foreach(scenario IN ITEMS update set_id set_scalar_id set_vector_id set_nullable_id
+    add_value_id add_values_id add_string_id remove_value_id remove_values_id remove_missing_value_id
+    clear_id clear_string_id clear_scalar_id clear_nullable_id mutator_wrong_type mutator_scalar_bounds
+    mutator_narrowing_rejected mutator_internal_field mutator_missing_id mutator_bad_field
+    mutator_scalar_add_rejected mutator_scalar_remove_rejected
+    update_clear update_add_value update_remove_value update_unknown_operation)
+    set_property(TEST anime.tests.database.view.entry.${scenario} APPEND PROPERTY LABELS database.mutation)
 endforeach()
