@@ -16,6 +16,7 @@ using anime::domain::Entry;
 using anime::domain::EntryId;
 using anime::domain::GroupId;
 using anime::domain::IndexStructure;
+using anime::domain::LookupStructure;
 using anime::domain::entryMetadata;
 using anime::domain::entryFieldNames;
 using anime::schema::FieldInfo;
@@ -37,7 +38,7 @@ class entryDB {
 		std::vector<size_t> fieldMap;
 		std::unordered_map<std::string, size_t> fieldNames = entryFieldNames;
 
-		std::unordered_map<std::string, std::vector<std::string>> lookupTables;
+		LookupStructure lookupTables;
 		std::unordered_map<GroupId, std::vector<EntryId>> membershipMap;
 
 		// Acceleration Structures

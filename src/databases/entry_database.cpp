@@ -569,7 +569,7 @@ void entryDB::constructTableIndexes(IndexStructure& tableIndexes) const {
 			continue;
 		}
 
-		const std::string& tableTitle = meta.info.tableTitle;
+		const std::string& tableTitle = meta.info.referenceTarget;
 
 		auto table = lookupTables.find(tableTitle);
 		if (table == lookupTables.end()) {
@@ -635,7 +635,7 @@ bool entryDB::rankInsert(int rank) {
 //====================================
 void entryDB::validateTable(const std::string& title) const {
 	for (size_t i = 0; i < entryMetadata.size(); i++) {
-		if (entryMetadata[i].info.tableTitle == title) {
+		if (entryMetadata[i].info.referenceTarget == title) {
 			if (entryMetadata[i].info.reference == VALUE_REFERENCE_TYPE::LOOKUP_TABLE) {
 				return;
 			} 
@@ -673,7 +673,7 @@ bool entryDB::validateReferences() const {
 	for (const auto& field : entryMetadata) {
 		if (field.info.reference == VALUE_REFERENCE_TYPE::LOOKUP_TABLE) {
 			if(std::visit([&](const auto& memberPtr) {
-				return !validation::validateReferences(database, memberPtr, lookupTables.at(field.info.tableTitle));
+				return !validation::validateReferences(database, memberPtr, lookupTables.at(field.info.referenceTarget));
 				}, field.ptr)) {
 				return false;
 			}

@@ -28,7 +28,11 @@ namespace anime::storage::validation {
 	using anime::storage::RecordData;
 	using anime::storage::SchemaField;
 	using anime::storage::columnar::Scalar;
+	using anime::storage::columnar::Numeric;
+	using anime::storage::columnar::Bitset;
+	using anime::storage::columnar::Bitmap;
 	using anime::storage::columnar::Vector;
+
 
 	enum class VALIDATION_SCOPE : uint8_t {
 		ALL, // Checks all validation scopes
@@ -141,6 +145,23 @@ namespace anime::storage::validation {
 		}
 		return true;
 	}
+	template <typename T>
+	bool validateIds(const Numeric<T>& column) {
+		if (column.size() <= 0) {
+			return true;
+		}
+		std::unordered_set<T> seen;
+		for (const auto& field : column) {
+			if (!field || !seen.insert(*field).second) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateIds(const T& column) {
+		throw std::runtime_error("Invalid column type.");
+	}
 	template <std::ranges::input_range Records, typename MemberPointer>
 	bool validateRanks(Records&& records, MemberPointer rankField) {
 		using RankType = std::remove_cvref_t<std::invoke_result_t<MemberPointer&, std::ranges::range_reference_t<Records>>>;
@@ -156,9 +177,41 @@ namespace anime::storage::validation {
 				if (diff != 1)
 					return false;
 			}
-		} else
+		} else {
 			return false;
+		}
 		return true;
+	}
+	template <typename T>
+	bool validateRanks(const Numeric<T>& column) {
+		// Let N be the amount of 0 or null values,
+		// Let K be the number of non-zero valid values,
+		// A non repeating set should be size = column.size() - N,
+		if (column.size() <= 0) {
+			return true;
+		}
+		std::unordered_set<T> seen;
+		auto non_zero = column | std::views::filter([&](const std::optional<T>& it) {
+			if (!it) {
+				return false;
+			} else
+				return *it > 0;
+		});
+		const size_t k = std::ranges::distance(non_zero);
+		seen.reserve(k);
+		if (k == 0) {
+			return true;
+		}
+		for (const auto& value : non_zero) {
+			if (*value > k || !seen.insert(*value).second) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateRanks(const T& column) {
+		throw std::runtime_error("Invalid column type.");
 	}
 	template <std::ranges::input_range Records, typename MemberPointer>
 	bool validateTitles(Records&& records, MemberPointer titleField) {
@@ -172,6 +225,22 @@ namespace anime::storage::validation {
 		}
 		return true;
 	}
+	inline bool validateTitles(const Vector<char>& column, UNIQUENESS policy) { // need to use policy
+		std::unordered_set<std::string_view> seen;
+		for (const auto field : column) {
+			if (field.empty()) {
+				continue;
+			} else if (!seen.insert(std::string_view(field)).second){
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateTitles(const T& column, UNIQUENESS policy) {
+		throw std::runtime_error("Invalid column type.");
+	}
+
 	template <std::ranges::input_range Records, typename MemberPointer>
 	bool validateRanges(Records&& records, MemberPointer rangedField, const Bound& bounds) {
 		using FieldType = std::remove_cvref_t<std::invoke_result_t<MemberPointer, std::ranges::range_value_t<Records>>>;
@@ -184,6 +253,19 @@ namespace anime::storage::validation {
 		} else
 			throw std::runtime_error(" Field with bounds must be a unsigned integer. ");
 		return true;
+	}
+	template <typename T>
+	bool validateRanges(const Numeric<T>& column, const Bound& bound) {
+		for (const auto& field : column) {
+			if (field && (*field > bound.upper || *field < bound.lower)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateRanges(const T&, const Bound&) {
+		throw std::runtime_error("Invalid column type.");
 	}
 	template <std::ranges::input_range Records, typename MemberPointer>
 	bool validateReferences(Records&& records, MemberPointer field, const std::vector<std::string>& lookupTable) {
@@ -207,6 +289,40 @@ namespace anime::storage::validation {
 		}
 		return true;
 	}
+	template<typename T>
+	bool validateReferences(const Vector<T>& column, size_t tableSize) {
+		for (const auto& field : column) {
+			for (const auto& element : field) {
+				if (element >= tableSize) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateReferences(const Numeric<T>& column, size_t tableSize) {
+		for (const auto& field : column) {
+			if (field && *field >= tableSize) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <UnsignedInteger T>
+	bool validateReferences(const Bitset<T>& column, size_t tableSize) {
+		size_t size = sizeof(T) * CHAR_BIT;
+		for (const auto& field : column) {
+			if (field && std::bit_width(*field) >= tableSize) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T>
+	bool validateReferences(const T&, size_t) {
+		throw std::runtime_error("Invalid column type.");
+	}
 	template <std::ranges::input_range Records, typename MemberPointer, typename Exists>
 	bool validateExternal(Records&& records, MemberPointer field, Exists exists) {
 		using FieldType = std::remove_cvref_t<std::invoke_result_t<MemberPointer&, std::ranges::range_reference_t<Records>>>;
@@ -229,7 +345,30 @@ namespace anime::storage::validation {
 		}
 		return true;
 	}
-
+	template <typename T, typename Exists>
+	bool validateExternal(const Vector<T>& column, Exists exists) {
+		for (const auto& field : column) {
+			for (const auto& element : field) {
+				if (!exists(element)) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	template <typename T, typename Exists>
+	bool validateExternal(const Numeric<T>& column, Exists exists) {
+		for (const auto& field : column) {
+			if (field && !exists(*field)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	template <typename T, typename Exists>
+	bool validateExternal(const T&, Exists) {
+		throw std::runtime_error("Invalid column type.");
+	}
 	template <typename T>
 	bool valudateUniqueness(const Scalar<T>& column, const T& value, UNIQUENESS policy, std::optional<size_t> excludedRow = std::nullopt) {
 		switch (policy) {

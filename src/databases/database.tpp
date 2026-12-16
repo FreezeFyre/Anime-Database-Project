@@ -87,13 +87,14 @@ namespace anime::storage {
 
 				if constexpr (std::same_as<Value, Id>) {
 					if (fieldInfo.name == "id") {
-						_state.idMap[value] = column.row_count()+2;
+						_state.idMap[value] = column.row_count();
 					}
 				}
 
 				to_column(column, value);
 			}, record[index],columns);
 		}
+		_state.rowCount++;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::table(const SectionHeader& section, const std::string& table) {
@@ -148,7 +149,11 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	RecordData DatabaseView<Id, Row, Metadata, External>::getRecord(FileType type, size_t schemaIndex, size_t recordIndex) const {
-		return RecordData();
+		const auto& id = getId(recordIndex);
+		return _metadata | std::views::enumerate | std::views::transform([&](const auto& pair)->RecordField {
+			auto [index, field] = pair;
+			return getField(id,index);
+		}) | std::ranges::to<RecordData>();
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	RecordData DatabaseView<Id, Row, Metadata, External>::getTableRecord(FileType type, size_t sectionIndex, size_t rowIndex) {
@@ -330,7 +335,7 @@ namespace anime::storage {
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::filter(const FilterRequest& filters) const {
-		return std::vector<Id>();
+		return filterProcessor().query(filters, *this);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	std::vector<Id> DatabaseView<Id, Row, Metadata, External>::search(std::string_view term) const {
@@ -342,7 +347,7 @@ namespace anime::storage {
 	// Field Mutations
 	template <typename Id, typename Row, typename Metadata, typename External>
 	void DatabaseView<Id, Row, Metadata, External>::setField(Id id, size_t fieldIndex, const RecordField& value) {
-		const FieldInfo& info = _metadata[fieldIndex].info;
+		const FieldInfo& info = _metadata.at(fieldIndex).info;
 		validateEditPolicy(info);
 		std::visit([&](auto& column, const auto& input) {
 			validateField(info, input);
@@ -413,44 +418,83 @@ namespace anime::storage {
 	// Validation Handlers
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateIds() const {
-		return validation::validateIds(_state.columns[_fieldNames.at("id")]);
+		return std::visit([](const auto& column) {
+			return validation::validateIds(column);
+		}, _state.columns.at(_fieldNames.at("id")));
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateRanks() const {
-		return validation::validateRanks(_state.columns[_fieldNames.at("rank")]);
+		return std::visit([](const auto& column) {
+			return validation::validateRanks(column);
+		}, _state.columns.at(_fieldNames.at("rank")));
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateTitles() const {
 		auto fieldIndex = _fieldNames.at("title");
-		const FieldInfo& info = _metadata[fieldIndex];
-		return validation::validateTitles(_state.columns[fieldIndex], info.uniqueness);
+		const FieldInfo& info = _metadata[fieldIndex].info;
+		return std::visit([&](const auto& column) {
+			return validation::validateTitles(column, info.uniqueness);
+		}, _state.columns[fieldIndex]);
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateRanges() const {
-		for (const auto&& [index, field] : std::views::enumerate(_metadata)) {
+		for (const auto& [index, field] : std::views::enumerate(_metadata)) {
 			const FieldInfo& info = field.info;
-			if (info.bounds && !validation::validateRanges(_state.columns[index], *info.bounds);) {
-				return false;
-			} else
+			if (!info.bounds) {
 				continue;
+			}
+
+			const bool valid = std::visit([&](const auto& column) {
+				return validation::validateRanges(column, *info.bounds);
+			}, _state.columns.at(index));
+
+			if (!valid) {
+				return false;
+			}
 		}
 		return true;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
 	bool DatabaseView<Id, Row, Metadata, External>::validateReferences() const {
-		for (const auto&& [index, field] : std::views::enumerate(_metadata)) {
+		for (const auto& [index, field] : std::views::enumerate(_metadata)) {
 			const FieldInfo& info = field.info;
-			if (info.reference == VALUE_REFERENCE_TYPE::LOOKUP_TABLE && !validation::validateReferences(_state.columns[index], _lookupTables[info.tableTitle].size()) {
-				return false;
-			} else
+			if (info.reference != VALUE_REFERENCE_TYPE::LOOKUP_TABLE) {
 				continue;
+			}
+
+			const size_t tableSize = _state.lookupTables.at(info.referenceTarget).size();
+
+			const bool valid = std::visit([&](const auto& column) {
+				return validation::validateReferences(column, tableSize);
+			}, _state.columns.at(index));
+
+			if (!valid) {
+				return false;
+			}
 		}
 		return true;
 	}
 	template <typename Id, typename Row, typename Metadata, typename External>
-	bool DatabaseView<Id, Row, Metadata, External>::validateExternal(const External& external) const {
-		return validation::validateExternal(_state.columns[_fieldNames.at("ip_group")], [&external](auto id) { return external.contains(id); });
-	}
+	bool DatabaseView<Id, Row, Metadata, External>::validateExternal(const External& external) const { // Expects a std::unordered_map<std::string, std::variant<std::reference_wrapper<const ...>>>
+		for (const auto& [index, field] : std::views::enumerate(_metadata)) {
+			const FieldInfo& info = field.info;
+			if (info.reference != VALUE_REFERENCE_TYPE::FOREIGN_RECORD) {
+				continue;
+			}
 
+			const auto& target = external.at(info.referenceTarget);
+
+			const bool valid = std::visit( [&](const auto& column, const auto& reference) {
+					return validation::validateExternal(column, [&reference](auto id) {
+						return reference.get().contains(id);
+					});
+				}, _state.columns.at(index), target);
+
+			if (!valid) {
+				return false;
+			}
+		}
+		return true;
+	}
 
 } // namespace anime::storage

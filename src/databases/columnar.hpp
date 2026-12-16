@@ -105,6 +105,9 @@ using anime::schema::FieldInfo;
 
 		std::span<const T> row_values(size_t rowIndex) const;
 		size_t row_count();
+		inline size_t size() const {
+			return row_count();
+		}
 
 		void reserve_rows(size_t capacity);
 		void reserve_elements(size_t capacity);
@@ -251,6 +254,9 @@ using anime::schema::FieldInfo;
 
 		std::optional<T> row_value(size_t rowIndex) const;
 		size_t row_count() const;
+		inline size_t size() const {
+			return row_count();
+		}
 
 		void reserve_rows(size_t capacity);
 

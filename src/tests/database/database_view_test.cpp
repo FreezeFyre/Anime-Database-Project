@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <ranges>
@@ -13,6 +14,8 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <variant>
 
 namespace anime::tests::database::view {
@@ -23,7 +26,20 @@ namespace anime::tests::database::view {
 		using anime::domain::EntryId;
 		using anime::domain::entryMetadata;
 		using Metadata = std::remove_cv_t<decltype(entryMetadata)>;
-		using View = DatabaseView<EntryId, Entry, Metadata, std::monostate>;
+		template <typename Tag>
+		struct ExternalDatabase {
+			std::unordered_set<std::uint64_t> ids;
+			bool contains(std::uint64_t id) const {
+				return ids.contains(id);
+			}
+		};
+		struct GroupTargetTag {};
+		struct GenreTargetTag {};
+		using GroupTarget = ExternalDatabase<GroupTargetTag>;
+		using GenreTarget = ExternalDatabase<GenreTargetTag>;
+		using ExternalReference = std::variant<std::reference_wrapper<const GroupTarget>, std::reference_wrapper<const GenreTarget>>;
+		using Externals = std::unordered_map<std::string, ExternalReference>;
+		using View = DatabaseView<EntryId, Entry, Metadata, Externals>;
 
 		void step(std::string_view operation) {
 			// Flush before production calls so crashes and iterator aborts retain the operation.
@@ -558,13 +574,55 @@ namespace anime::tests::database::view {
 					step("view.validateRanges() with fan_service=[3,11], metadata bounds=[0,10]");
 					expect(view.validateRanges(), false, "Out of bounds field rejected");
 				}
+			} else if (name.starts_with("validate_external")) {
+				using anime::schema::VALUE_REFERENCE_TYPE;
+				GroupTarget groups{{0, 42}};
+				GenreTarget genres{{2, 5}};
+				Externals external{{"groups", std::cref(groups)}, {"genres", std::cref(genres)}};
+				fixture.metadata[14].info.referenceTarget = "groups";
+				auto& groupIds = std::get<Numeric<std::uint32_t>>(fixture.state.columns[14]);
+				groupIds.data = {0, 42};
+				if (name == "validate_external") {
+					Fixture empty(false);
+					empty.metadata[14].info.referenceTarget = "groups";
+					step("empty.view.validateExternal(targets={groups:[0,42],genres:[2,5]})");
+					expect(empty.view.validateExternal(external), true, "Empty source with registered target is valid");
+					step("view.validateExternal(ip_group=[0,42],groups=[0,42])");
+					expect(view.validateExternal(external), true, "Present scalar references, including ID zero, are valid");
+				} else if (name == "validate_external_missing_id") {
+					groupIds.data[1] = 99;
+					step("view.validateExternal(ip_group=[0,99],groups=[0,42])");
+					expect(view.validateExternal(external), false, "Missing scalar target ID is rejected");
+				} else if (name == "validate_external_missing_target") {
+					external.erase("groups");
+					step("view.validateExternal(ip_group target=groups,registry={genres:[2,5]}); expected=out_of_range");
+					bool rejected = false;
+					try {
+						(void)view.validateExternal(external);
+					} catch (const std::out_of_range& error) {
+						rejected = true;
+						std::cerr << "  rejected: " << error.what() << std::endl;
+					}
+					expect(rejected, true, "Missing named target throws out_of_range");
+				} else if (name == "validate_external_vector" || name == "validate_external_vector_missing_id") {
+					fixture.metadata[6].info.reference = VALUE_REFERENCE_TYPE::FOREIGN_RECORD;
+					fixture.metadata[6].info.referenceTarget = "genres";
+					step("view.validateExternal(ip_group=[0,42],genres=[[2,5],[5]],targets={groups:[0,42],genres:[2,5]})");
+					expect(view.validateExternal(external), true, "Scalar and vector fields resolve distinct target variants");
+					if (name == "validate_external_vector_missing_id") {
+						genres.ids.erase(5);
+						step("view.validateExternal(genres=[[2,5],[5]],genre target IDs=[2])");
+						expect(view.validateExternal(external), false, "Missing vector target ID is rejected");
+					}
+				} else {
+					throw std::invalid_argument("Unknown external validation scenario: " + std::string(name));
+				}
 			} else if (name.starts_with("validate_")) {
 				Fixture empty(false);
-				step("empty.view." + std::string(name == "validate_ids" ? "validateIds()" : name == "validate_ranks"  ? "validateRanks()"
-				                                                                        : name == "validate_titles"   ? "validateTitles()"
-				                                                                        : name == "validate_ranges"   ? "validateRanges()"
-				                                                                        : name == "validate_external" ? "validateExternal(external=std::monostate{})"
-				                                                                                                      : "validateReferences()"));
+				step("empty.view." + std::string(name == "validate_ids" ? "validateIds()" : name == "validate_ranks" ? "validateRanks()"
+				                                                                        : name == "validate_titles"  ? "validateTitles()"
+				                                                                        : name == "validate_ranges"  ? "validateRanges()"
+				                                                                                                    : "validateReferences()"));
 				bool actual;
 				if (name == "validate_ids")
 					actual = empty.view.validateIds();
@@ -576,8 +634,6 @@ namespace anime::tests::database::view {
 					actual = empty.view.validateRanges();
 				else if (name == "validate_references")
 					actual = empty.view.validateReferences();
-				else if (name == "validate_external")
-					actual = empty.view.validateExternal(std::monostate{});
 				else
 					throw std::invalid_argument("Unknown validation scenario: " + std::string(name));
 				expect(actual, true, "Empty database has no invalid records");

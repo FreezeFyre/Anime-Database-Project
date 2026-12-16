@@ -53,14 +53,18 @@ struct ValidatedFilter {
 
 using ValidatedFilters = std::vector<ValidatedFilter>;
 
-template<typename Database>
-concept FilterableDatabase = requires(const Database& db, size_t index, const std::string& fieldName) {
+template <typename Database>
+concept FilterableDatabase = requires(
+	const Database& db,
+	size_t index,
+	const std::string& fieldName,
+	typename Database::IdType id) {
 	typename Database::IdType;
 	{ db.getSize() } -> std::convertible_to<size_t>;
 	{ db.getFieldCount() } -> std::convertible_to<size_t>;
 	{ db.getFieldIndex(fieldName) } -> std::same_as<size_t>;
 	{ db.getFieldInfo(index).mode } -> std::convertible_to<SchemaField::FilterMode>;
-	{ db.getField(index, index) } -> std::same_as<RecordField>;
+	{ db.getField(id, index) } -> std::same_as<RecordField>;
 	{ db.getId(index) } -> std::same_as<typename Database::IdType>;
 };
 
@@ -91,6 +95,6 @@ class filterProcessor {
 };
 
 
-#include "filtering/filterProcessor.tpp"
 
 } // namespace anime::filtering
+#include "filtering/filterProcessor.tpp"

@@ -44,6 +44,7 @@ struct Entry {
 };
 
 using IndexStructure = std::unordered_map<std::string, std::unordered_map<LookupId, std::vector<EntryId>>>;
+using LookupStructure = std::unordered_map<std::string, std::vector<std::string>>;
 
 using memPTR = std::variant<
 	std::uint8_t Entry::*,
@@ -77,7 +78,7 @@ inline const std::array<EntryField, 15> entryMetadata = { {
 	{{"episode_count",  SchemaField::DataType::U16,      SchemaField::FilterMode::FM_RANGE,        FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE,         std::nullopt, ""          , UNIQUENESS::NONE, EDIT_POLICY::EDITABLE}, &Entry::episode_count,},
 	{{"min_runtime",    SchemaField::DataType::U32,     SchemaField::FilterMode::FM_RANGE,        FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE,         std::nullopt, ""          , UNIQUENESS::NONE, EDIT_POLICY::EDITABLE}, &Entry::min_runtime,  },
 	{{"characters",     SchemaField::DataType::VECU32,  SchemaField::FilterMode::FM_MULTI_VALUE,  FIELD_PRESENCE::FIELD_OPTIONAL, VALUE_REFERENCE_TYPE::NONE,         std::nullopt, ""          , UNIQUENESS::NONE, EDIT_POLICY::EDITABLE}, &Entry::characters,   },
-	{{"ip_group",       SchemaField::DataType::U32,      SchemaField::FilterMode::FM_MULTI_VALUE,  FIELD_PRESENCE::REQUIRED, VALUE_REFERENCE_TYPE::FOREIGN_RECORD,         std::nullopt, "Group"          , UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &Entry::ip_group,     }
+	{{"ip_group",       SchemaField::DataType::U32,      SchemaField::FilterMode::FM_MULTI_VALUE,  FIELD_PRESENCE::REQUIRED, VALUE_REFERENCE_TYPE::FOREIGN_RECORD,         std::nullopt, "groups"          , UNIQUENESS::NONE, EDIT_POLICY::INTERNAL_ONLY}, &Entry::ip_group,     }
 } };
 
 

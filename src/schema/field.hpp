@@ -26,7 +26,7 @@ namespace anime::schema {
 		FIELD_PRESENCE presence = FIELD_PRESENCE::FIELD_OPTIONAL;
 		VALUE_REFERENCE_TYPE reference = VALUE_REFERENCE_TYPE::NONE;
 		std::optional<Bound> bounds = std::nullopt;
-		std::string tableTitle;
+		std::string referenceTarget;
 		UNIQUENESS uniqueness = UNIQUENESS::NONE;
 		EDIT_POLICY editPolicy = EDIT_POLICY::EDITABLE;
 		bool nullability = false;

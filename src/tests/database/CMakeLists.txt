@@ -7,6 +7,7 @@ add_executable(database_tests
 	"${PROJECT_SOURCE_DIR}/src/databases/database.tpp"
 	"${PROJECT_SOURCE_DIR}/src/databases/columnar.cpp"
 	"${PROJECT_SOURCE_DIR}/src/io/fileHandling.cpp"
+	"${PROJECT_SOURCE_DIR}/src/filtering/filterProcessor.cpp"
 )
 target_include_directories(database_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 set_target_properties(database_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
@@ -22,6 +23,7 @@ set(DATABASE_VIEW_SCENARIOS
 	update_clear update_add_value update_remove_value update_unknown_operation
 	schema_record_import schema_reordered_import schema_invalid_rejected
 	validate_ids validate_ranks validate_titles validate_ranges validate_references validate_external
+	validate_external_missing_id validate_external_missing_target validate_external_vector validate_external_vector_missing_id
 	validate_ids_duplicate validate_ranks_duplicate validate_titles_duplicate validate_ranges_outside
 	save_reload load_missing save_failure rank_append rank_overflow rank_input_overflow scalar_uniqueness
 )

@@ -21,6 +21,7 @@
 namespace anime::storage {
 
 	using anime::domain::IndexStructure;
+	using anime::domain::LookupStructure;
 	using anime::filtering::filterProcessor;
 	using anime::filtering::FilterRequest;
 	using anime::protocol::Update;
@@ -35,6 +36,7 @@ namespace anime::storage {
 		Id nextId{};
 		std::vector<Column> columns;
 		std::unordered_map<Id, size_t> idMap;
+		LookupStructure lookupTables;
 	};
 
 	// Metadata is made up of of two primary sections, FieldInfo, and row specific ptrs
@@ -49,6 +51,7 @@ namespace anime::storage {
 		std::unordered_map<std::string, size_t> _fieldNames;
 
 	public:
+		using IdType = Id;
 		DatabaseView(DatabaseState<Id, Row>& state, const Metadata& metadata) : _state(state), _metadata(metadata) {
 			_fieldNames.reserve(_metadata.size());
 
@@ -88,6 +91,9 @@ namespace anime::storage {
 		void deleteRecords(const std::span<const Id> ids);
 
 		// Database Queries
+		inline size_t getSize() const {
+			return _state.rowCount;
+		}
 		bool contains(const Id& id) const;
 		Row get(const Id& id) const;
 		std::vector<Row> get(const std::span<const Id> ids) const;
@@ -105,6 +111,12 @@ namespace anime::storage {
 		void append_rank(T& column, U value);
 
 		// Field Queries
+		inline size_t getFieldCount() const {
+			return _metadata.size();
+		}
+		inline FieldInfo getFieldInfo(size_t index) const {
+			return _metadata[index].info;
+		}
 		RecordField getField(Id id, size_t index) const;
 		RecordField getField(Id id, std::string_view fieldName) const;
 
